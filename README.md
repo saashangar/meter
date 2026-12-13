@@ -134,3 +134,7 @@ Starts a throwaway copy of the stack, runs the tests and removes it. Pricing mat
 ## Stack
 
 NestJS, TypeScript, Drizzle ORM, PostgreSQL, Redis, Bull, SeaweedFS, Docker Compose.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
