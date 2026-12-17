@@ -98,8 +98,163 @@ curl $API/invoices/<INVOICE_ID>/download -H "$KEY"
 | `GET /admin/feed?limit=` | admin | The latest events across every agent, with their cost |
 | `GET /admin/provider-bills/:month`, `PUT ...` | admin | Enter what your providers billed for a month and see how far Meter's cost total is from it |
 | `GET /admin/whoami` | admin | Check an admin key |
+| `POST /check` | customer | Before new work: `ok`, `go_cheap` or `hand_off`, with a reason. See [Caps](#caps-and-the-check) |
+| `GET /admin/caps`, `GET`/`PUT`/`DELETE /admin/customers/:id/cap` | admin | Every capped customer and where they stand; one customer's cap |
+| `GET`/`PUT /admin/levers`, `PATCH /admin/levers/:key` | admin | What your app lets Meter change, and switching one off |
+| `GET /admin/customers/:id/levers`, `POST .../levers/:key` | admin | A customer's levers, and pulling one: Meter asks your app, signed |
+| `DELETE /admin/lever-pulls/:id` | admin | Undo a pull: Meter asks your app to put the value back |
+| `GET`/`PUT /admin/settings` | admin | The webhook URL for changes of state, and your name on the buyer page |
+| `POST`/`GET`/`DELETE /admin/customers/:id/buyer-link`, `GET .../buyer-view` | admin | Make, replace, check or revoke a customer's link, and see their page |
+| `GET /buyer` | buyer link | The customer's own month, with the token in `x-buyer-token`. No cost, margin or provider |
 | `POST /usage/billing/:customerId` | admin | Close the period. A waiting plan change starts with the new period |
 | `DELETE /usage/:customerId` | admin | Delete the open period's events and their cost lines. Invoices, reports and their files stay |
+
+## Caps and the check
+
+A cap is a limit per customer, in money (what they cost you) or events,
+counted over the calendar month. It has two points: past the first, your app
+should send new work to a cheaper model; past the second, hand new work to a
+person. A point counts as reached when the month's total equals it.
+
+```sh
+# Doug: cheaper model from $160, a person from $200
+DOUG=<Doug's customer id, from GET /admin/customers>
+curl -X PUT $API/admin/customers/$DOUG/cap -H 'x-admin-key: local-admin-key' \
+  -H 'content-type: application/json' \
+  -d '{"measure":"money","limit":200,"go_cheap_at":0.8,"hand_off_at":1}'
+```
+
+Before new work, your app asks with the customer's key:
+
+```sh
+curl -X POST $API/check -H 'x-api-key: <customer key>' \
+  -H 'content-type: application/json' -d '{"session_id":"call-8f2d"}'
+# {"decision":"go_cheap","reason":"This month has reached $190.00, past the cheaper-model point of $160.00.", ...}
+```
+
+**A session is never stopped.** Ask once when a call or chat starts and pass
+its `session_id`. The first answer for a session is kept: ask again
+mid-call, from any number of workers at once, and you get the same answer, even
+after the customer passed the cap. Meter never tells you to stop work in
+progress.
+
+**Parallel checks at the edge.** The answer comes from usage Meter has
+already received this month. A check reserves nothing. So checks that arrive
+together, with no usage landing between them, all get the same answer, and a
+new session's answer can only move up (`ok`, then `go_cheap`, then
+`hand_off`) as usage arrives. What a customer can spend past a cap is bounded by
+the work that started before Meter counted the usage that crossed it. Each
+change of state is recorded once, under a row lock, however many events cross
+it together. `vitest/api/brake.test.ts` holds this with concurrent requests.
+
+**Fail open.** If Meter is slow or down, your agent keeps answering. Give the
+check a short timeout and treat no answer as `ok`:
+
+```js
+async function meterSays(customerKey, sessionId) {
+  try {
+    const res = await fetch(`${METER}/api/v1/check`, {
+      method: 'POST',
+      headers: { 'x-api-key': customerKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId }),
+      signal: AbortSignal.timeout(300),
+    });
+    if (!res.ok) return 'ok';
+    return (await res.json()).data.decision;
+  } catch {
+    return 'ok'; // Meter unreachable: the agent keeps answering
+  }
+}
+```
+
+**A voice agent, end to end.** Doug's Dental's receptionist has a cap of $200,
+cheaper from $160. At 23:40 Doug's month reaches $160 during a call. That call
+already had its answer (`ok`) when it started, so it finishes on the standard
+model; Meter records the change and posts it to your webhook. At 23:52 a new
+call comes in; your app asks, hears `go_cheap`, and answers on the cheaper
+model. At 02:10 the month reaches $200; the next call hears `hand_off` and your
+app forwards it to the practice's own number. A call that was running at 02:10
+finishes as it started. Had Meter been down at any point, every call would
+have been answered as usual.
+
+## Levers
+
+Meter doesn't switch models or pause anyone itself. Your app declares, once,
+what Meter may ask it to change and where to ask:
+
+```sh
+curl -X PUT $API/admin/levers -H 'x-admin-key: local-admin-key' \
+  -H 'content-type: application/json' -d '{"levers":[
+    {"key":"model",  "url":"https://your-app.example/meter/levers"},
+    {"key":"reread", "url":"https://your-app.example/meter/levers"},
+    {"key":"pause",  "url":"https://your-app.example/meter/levers"}]}'
+```
+
+| lever | values | in the dashboard |
+| --- | --- | --- |
+| `model` | `standard`, `cheap` | asks you first: the customer would feel it |
+| `reread` | `nightly`, `weekly` | one click with Undo: only saves you money |
+| `pause` | `on`, `paused` | asks you first |
+
+Buttons appear only for levers you declared and left on. A pull posts
+`{"type":"lever.pull","id","lever","customer_id","customer_name","from","to"}`
+to the URL; Undo posts `lever.undo` with `from` and `to` swapped. Answer 2xx to
+take it. Meter waits 3 seconds per try and tries three times, backing off, on a
+timeout or a 5xx; a 4xx is taken as a no. Until your app says yes, the value
+doesn't change.
+
+### Webhook
+
+Set `hook_url` with `PUT /admin/settings`, and Meter posts each change of a
+customer's state:
+`{"type":"customer.state_changed","id","customer_id","customer_name","from","to","spent","at"}`.
+It retries from a queue until your app answers 2xx.
+
+### Signing
+
+Every lever call and webhook carries
+`x-meter-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "t.body">`, keyed
+with `HOOK_SECRET`. Verify it on the raw body, and refuse anything older than
+five minutes. [`examples/verify-signature.mjs`](examples/verify-signature.mjs)
+does both, in plain Node:
+
+```js
+import { verifyMeter } from './verify-signature.mjs';
+
+app.post('/meter/levers', express.raw({ type: 'application/json' }), (req, res) => {
+  if (!verifyMeter(req.body.toString('utf8'), req.get('x-meter-signature'), process.env.METER_HOOK_SECRET))
+    return res.sendStatus(401);
+  const { type, lever, customer_id, to } = JSON.parse(req.body);
+  // switch the model, change the re-read schedule, or pause the customer
+  res.sendStatus(204);
+});
+```
+
+### URLs Meter won't call
+
+A lever or webhook URL must be `http` or `https`, with no credentials in it.
+It is refused if its host resolves to a private, loopback, link-local or other
+non-public address (127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16,
+169.254.0.0/16 including cloud metadata, ::1, fc00::/7, fe80::/10 and the like).
+The name is resolved again at each call and the request goes to the address
+that was checked, so a name that changes its answer in between gets nowhere.
+To call your own app on a private network, name its host in
+`HOOK_PRIVATE_HOSTS`.
+
+## The buyer page
+
+Each customer can have a link to their own month: what the agent did for
+them, how much of their plan they used, and their bill, under your name. No
+login. Nothing about cost, margin, providers or prices reaches it: the
+server builds the page from a short list of allowed fields, and a test reads
+the raw JSON for any cost key. Setup work, such as re-reading their site, is
+yours and isn't shown.
+
+Make a link on the customer's page in the dashboard, or with
+`POST /admin/customers/:id/buyer-link`. The token is shown once; Meter keeps only
+its hash. It sits after `#` in the link (`/p/#<token>`), so it never reaches a
+server log. Replacing or revoking a link stops the old one at once. Set your
+name with `PUT /admin/settings {"brand_name":"..."}`.
 
 ## Architecture
 
@@ -137,6 +292,8 @@ Copy `.env.example` to `.env` and set your values. In production the server refu
 | `SEED_DEMO=false` | No demo customers |
 | `DATABASE_URL` | Your Postgres |
 | `ALLOWED_URLS` | Browser origins allowed to call the API |
+| `HOOK_SECRET` | Signs lever calls and webhooks; at least 24 characters |
+| `HOOK_PRIVATE_HOSTS` | Private hosts Meter may call, comma-separated, or `none` |
 
 ### Cloudflare R2 or another S3 service
 
@@ -158,7 +315,21 @@ The compose file still starts the local storage container. It goes unused when `
 make test
 ```
 
-Starts the stack, then runs the unit tests, the API tests and the browser tests against it. The browser tests use the seeded demo: the calculator, a losing customer, an action and its Undo, a customer's timeline, and the phone layout; the demo with no server, offline, across a reload and through Reset; and the landing with JavaScript off. One API test checks that the demo in the browser and the seeded API give every demo customer the same margins. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
+Starts the stack with the test receiver, then runs the unit tests, the API tests and the browser tests against it.
+
+The API and browser tests run against one stack, named once. `scripts/stack.mjs`
+reads its ports from Docker and prints them before anything runs:
+
+```sh
+pnpm test:api                       # the stack `docker compose up` made here
+METER_STACK=other pnpm test:api     # another compose project (`docker compose ls`)
+TEST_API_URL=http://127.0.0.1:5180/api/v1 pnpm test:api   # not compose: give the URLs
+```
+
+The lever and webhook tests need the receiver, a stand-in for your app that
+records what Meter sends: `docker compose --profile test up -d`. If the stack
+was seeded from an older demo data set than this checkout, the parity test
+says so and stops. The browser tests use the seeded demo: the calculator, a losing customer, an action and its Undo, a customer's timeline, and the phone layout; the demo with no server, offline, across a reload and through Reset; and the landing with JavaScript off. One API test checks that the demo in the browser and the seeded API give every demo customer the same margins. Caps and the check are tested with concurrent requests at the edge of a cap; signing against the published snippet, with tampered and replayed requests; refused URLs on 127.0.0.1, 10.x, 169.254.169.254 and names that resolve inside; and the buyer's raw JSON for any cost key. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
 
 ## Current limits
 
@@ -169,6 +340,8 @@ Starts the stack, then runs the unit tests, the API tests and the browser tests 
 - Plans can be added but not edited. A customer can be moved to another plan from their next period.
 - Workers run inside the API process.
 - TLS is left to a reverse proxy.
+- Caps count money or events over the calendar month. A cap on the messages within one chat isn't built.
+- The buyer page shows one month, the current one.
 
 ## Stack
 

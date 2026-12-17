@@ -57,7 +57,7 @@ test("search opens a customer's timeline with cost lines", async ({ page }) => {
   await page.getByRole('combobox', { name: 'Find a customer' }).fill('doug');
   await expect(page.getByRole('option', { name: /Doug's Dental/ })).toBeVisible();
   await page.getByRole('combobox', { name: 'Find a customer' }).press('Enter');
-  await expect(page.getByRole('heading', { name: "Doug's Dental" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Doug's Dental", exact: true })).toBeVisible();
   await expect(page.locator('.cust-sum')).toContainText('Pays');
   const first = page.locator('.call-row').first();
   await first.click();

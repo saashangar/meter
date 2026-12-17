@@ -1,5 +1,5 @@
-import { DEMO_CUSTOMERS } from 'meter-core';
-import { describe, expect, it } from 'vitest';
+import { DEMO_CUSTOMERS, DEMO_FIXTURE_VERSION } from 'meter-core';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { browserSource } from '../../dashboard/src/data/browser';
 import { admin, call } from './client';
 
@@ -16,6 +16,18 @@ const pick = (rows: { customerName: string; charged: number; cost: number; keep:
   );
 
 describe('demo parity', () => {
+  // A stack seeded from an older fixture would fail below with a number diff
+  // that says nothing about why. Say why instead.
+  beforeAll(async () => {
+    const { data } = await call('GET', '/admin/whoami', admin);
+    const seeded = data?.demoFixture ?? 'none';
+    if (seeded !== DEMO_FIXTURE_VERSION)
+      throw new Error(
+        `The stack is older than the fixture: it was seeded from ${seeded}, this checkout has ${DEMO_FIXTURE_VERSION}. ` +
+          'Rebuild it (docker compose up --build -d --wait) and run again.',
+      );
+  });
+
   it('the browser store and the API give every demo customer the same margins', async () => {
     const api = await call('GET', `/admin/margins?month=${month}`, admin);
     expect(api.status).toBe(200);

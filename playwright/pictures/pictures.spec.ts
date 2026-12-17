@@ -46,3 +46,23 @@ for (const [name, width, height] of [['1440', 1440, 1000], ['390', 390, 844]] as
     await page.screenshot({ path: out(`demo-${name}.png`), fullPage: true });
   });
 }
+
+// the brake: Doug with a cap, and the page Doug sees
+for (const [name, width, height] of [['1440', 1440, 1000], ['390', 390, 844]] as const) {
+  test(`Doug's cap and what he sees at ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => localStorage.removeItem('meter-demo-v1'));
+    await page.goto('/demo/#c/doug');
+    await page.locator('#cap').getByRole('button', { name: 'Set a cap' }).click();
+    await page.getByRole('dialog').getByLabel(/cheaper model at/).fill('160');
+    await page.getByRole('dialog').getByLabel(/Past this/).fill('200');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save the cap' }).click();
+    await expect(page.locator('#cap')).toContainText('Reached this month');
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: out(`doug-cap-${name}.png`) });
+    await page.locator('.care').screenshot({ path: out(`doug-cap-card-${name}.png`) });
+    await page.getByRole('button', { name: 'See what Doug sees' }).click();
+    await expect(page.locator('.phone')).toContainText('Hi Doug');
+    await page.screenshot({ path: out(`doug-sees-${name}.png`), fullPage: true });
+  });
+}

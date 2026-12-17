@@ -25,7 +25,7 @@ test('the demo loads with no calls to the API, Doug on top', async ({ page }) =>
   await expect(page.locator('.toast.on')).toContainText('just made their first call', { timeout: 15_000 });
   await page.getByRole('combobox', { name: 'Find a customer' }).fill('doug');
   await page.getByRole('combobox', { name: 'Find a customer' }).press('Enter');
-  await expect(page.getByRole('heading', { name: "Doug's Dental" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Doug's Dental", exact: true })).toBeVisible();
   await expect(page.locator('.cust-sum')).toContainText('Pays');
   expect(api).toEqual([]);
 });

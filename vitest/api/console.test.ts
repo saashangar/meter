@@ -35,7 +35,7 @@ const needOf = async (customerId: string) => {
 
 describe('admin sign in', () => {
   it('says yes to the admin key and no to anything else', async () => {
-    expect((await call('GET', '/admin/whoami', admin)).data).toEqual({ admin: true });
+    expect((await call('GET', '/admin/whoami', admin)).data).toMatchObject({ admin: true });
     expect((await call('GET', '/admin/whoami', { 'x-admin-key': 'wrong' })).status).toBe(401);
     expect((await call('GET', '/admin/whoami')).status).toBe(401);
   });

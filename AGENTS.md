@@ -10,8 +10,9 @@ first change.
 | --- | --- | --- |
 | `core/` | Pure TypeScript: plan pricing, price at a date, cost rollup, margin, cap state, and the demo data set. No I/O. | `@eg/meter-core` |
 | `backend/` | NestJS API on Postgres (Drizzle) and Redis (Bull). | `@eg/meter-backend` |
-| `dashboard/` | Vite + React + TypeScript. Calls the API on the same origin under `/api`. Three pages: the landing at `/` (prerendered at build), the demo at `/demo/` and the console at `/app/`. Screens read through one `MeterSource` (`src/data/`): `api` talks to the backend, `browser` keeps the seeded demo in the browser. | `@eg/meter-dashboard` |
-| `vitest/` | API tests against a running backend and its Postgres. | `@eg/meter-vitest` |
+| `dashboard/` | Vite + React + TypeScript. Calls the API on the same origin under `/api`. Four pages: the landing at `/` (prerendered at build), the demo at `/demo/`, the console at `/app/`, and a customer's own page at `/p/#<token>`. Screens read through one `MeterSource` (`src/data/`): `api` talks to the backend, `browser` keeps the seeded demo in the browser. | `@eg/meter-dashboard` |
+| `vitest/` | API tests against a running backend and its Postgres. `vitest/receiver/` is a stand-in for the founder's app that the lever and webhook tests call. | `@eg/meter-vitest` |
+| `examples/` | Code a founder copies into their app, such as verifying Meter's signature. Tested. | |
 | `playwright/` | Browser tests against a running dashboard. | `@eg/meter-playwright` |
 
 This folder is its own pnpm workspace: run every command from here. The backend
@@ -25,6 +26,7 @@ through a Vite alias. Nothing is imported from outside this folder.
 | dashboard | 3181 |
 | API | 5180 (Swagger UI at `/docs`, OpenAPI at `/docs-json`) |
 | Postgres / Redis / storage (from compose, localhost only) | 5181 / 5182 / 5183 |
+| test receiver (compose profile `test`) | 5184 |
 
 Ports live in each component's `.env` (`backend/.env`, `dashboard/.env`, copied
 from their `.env.example`), not in code.
@@ -33,11 +35,16 @@ from their `.env.example`), not in code.
 
 ```sh
 pnpm install
-docker compose up --build -d --wait   # the whole stack, seeded: web 3181, api 5180
+docker compose --profile test up --build -d --wait   # the whole stack, seeded, with the test receiver
 pnpm test                             # core and backend unit tests
-pnpm test:api                         # API tests against the backend on 5180
-pnpm test:e2e                         # browser tests against the seeded web on 3181
+pnpm test:api                         # API tests against the running stack
+pnpm test:e2e                         # browser tests against the running stack's web
 ```
+
+`test:api`, `test:e2e`, `gen` and `shots` go through `scripts/stack.mjs`, which
+finds the stack's ports in Docker and prints the target first. Name another
+compose project with `METER_STACK=<project>`, or a stack outside compose with
+`TEST_API_URL` and friends (see the script's header).
 
 Developing outside Docker:
 
@@ -47,7 +54,7 @@ pnpm db:sync     # generate a migration from the schema, then migrate (dev only)
 pnpm db:seed     # plans, and demo agents and customers
 pnpm dev         # backend on 5180 and dashboard on 3181, both reloading
 pnpm gen         # regenerate the dashboard's API client from the running backend
-pnpm shots       # retake the site's pictures from the running demo (web on 3181)
+pnpm shots       # retake the site's pictures from the running demo
 ```
 
 Stop the compose `api` and `web` services first (`docker compose stop api web`),
@@ -95,4 +102,14 @@ These each cost real rework when skipped. None is a style preference.
   `core/src/demo.ts`. Change the story there, and the landing's numbers with it:
   `core/test/demo.test.ts` holds them to the page.
 - **The buyer never sees cost or margin.** Anything a founder's customer can
-  read is stripped of cost, margin and providers on the server.
+  read is stripped of cost, margin and providers on the server: the buyer
+  view is built from a list of allowed fields, never by deleting fields from
+  a bigger object. `vitest/api/buyer.test.ts` scans its raw JSON.
+- **A cap never stops a session.** A session's first check answer is kept.
+  Meter never answers "stop"; the founder's app goes cheaper or to a person
+  for new work only.
+- **Meter only calls URLs that pass `resolveSafe`** (`backend/src/modules/hooks/`),
+  at the moment of each call, and connects to the address it checked. Every
+  call is signed. Never add a fetch to a founder-given URL that skips `deliver`.
+- **One click with Undo only for what saves the founder money.** Anything the
+  founder's customer would feel asks first (`ASK_FIRST` in `core`).

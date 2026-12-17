@@ -10,11 +10,12 @@
     "deps": "docker compose up -d --wait db redis storage",
     "db:sync": "pnpm --filter @eg/meter-backend dev:db:sync",
     "db:seed": "pnpm --filter @eg/meter-backend dev:db:seed",
-    "gen": "API_DOCS_URL=http://127.0.0.1:5180/docs-json pnpm --filter @eg/meter-dashboard gen",
+    "gen": "node scripts/stack.mjs pnpm --filter @eg/meter-dashboard gen",
     "build": "pnpm core:build && pnpm --filter @eg/meter-backend build && pnpm --filter @eg/meter-dashboard build",
     "test": "pnpm core:build && pnpm --filter @eg/meter-core test && pnpm --filter @eg/meter-backend test:unit",
-    "test:api": "TEST_API_URL=http://127.0.0.1:5180/api/v1 ADMIN_API_KEY=local-admin-key TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5181/postgres pnpm --filter @eg/meter-backend test:api && TEST_API_URL=http://127.0.0.1:5180/api/v1 ADMIN_API_KEY=local-admin-key pnpm --filter @eg/meter-vitest test",
-    "shots": "TEST_WEB_URL=http://127.0.0.1:3181 pnpm --filter @eg/meter-playwright shots",
-    "test:e2e": "TEST_WEB_URL=http://127.0.0.1:3181 ADMIN_API_KEY=local-admin-key pnpm --filter @eg/meter-playwright test"
+    "test:api": "node scripts/stack.mjs sh -c 'pnpm --filter @eg/meter-backend test:api && pnpm --filter @eg/meter-vitest test'",
+    "shots": "node scripts/stack.mjs pnpm --filter @eg/meter-playwright shots",
+    "test:e2e": "node scripts/stack.mjs pnpm --filter @eg/meter-playwright test",
+    "stack": "node scripts/stack.mjs true"
   }
 }
