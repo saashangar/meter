@@ -11,7 +11,9 @@ Demo with made-up data: /demo/
 - Lets you fix it in one click, for example by moving a customer to another plan from their next month, with Undo.
 - Shows where every figure comes from: each cost opens into the calls behind it, and each call into its cost lines and the provider price used.
 - Checks your provider bill against what Meter counted for the month.
-- Planned: an early warning before a bad month, and a page your customer can see with what the agent did for them.
+- Caps: a limit per customer, in money or events. Past the first point your app sends new work to a cheaper model; past the second, to a person. Work already started always finishes.
+- Levers: your app declares what Meter may ask it to change (the model, how often a site is re-read, pausing a customer). Meter asks, signed; Undo asks your app to put it back.
+- A page for your customer: a link with no login showing what the agent did for them and their bill, never your cost.
 
 ## Sending usage (the ingest contract)
 
@@ -38,15 +40,26 @@ After each call, your agent sends one event to Meter with the customer's API key
 - `outcome` is one of `booked`, `resolved`, `failed`, `none`. `trace_id` is optional, for finding the call in your own logs.
 - Any field Meter does not know is refused, so no free text can be stored.
 
+## Asking before new work (the check)
+
+Before a new call or chat, your app asks Meter:
+
+    curl -X POST https://<your-meter-host>/api/v1/check \
+      -H 'x-api-key: <customer-api-key>' \
+      -H 'content-type: application/json' \
+      -d '{ "session_id": "call-8f2d" }'
+
+It answers `ok`, `go_cheap` or `hand_off`, with a reason. With a `session_id`, the first answer sticks for that session, so a call is never told to stop part-way. If Meter does not answer, carry on as `ok`: your agent keeps answering.
+
 ## Rules
 
 1. Numbers only. Meter stores counts, durations, costs and outcome labels. Never prompts, transcripts, recordings or message text.
-2. A cap never cuts a live session. A customer who reaches a limit finishes the call they are on.
-3. The buyer never sees cost or margin. Anything your customer can read is stripped of cost, margin and providers.
-4. Every cost figure says which price it used and the date of that price.
-5. Every headline number opens into the rows behind it.
-6. Meter does not train models and does not route them. It only counts what your agent tells it.
-7. Past numbers don't move. A price change adds a new dated price; costs already counted keep the price they were counted at.
+2. A cap never cuts a live call or chat. New ones go to a cheaper model or to a person. If Meter can't be reached, the agent keeps answering.
+3. The buyer never sees cost, margin or providers. Anything your customer can read is stripped of them on the server.
+4. Every cost figure carries the price it used and that price's date. Past numbers don't move when a price changes.
+5. A price change that starts with the next bill doesn't count in the current month.
+6. One click, with Undo, for what only saves you money. Meter asks you first for anything your customer would feel.
+7. Meter doesn't switch models or take payments. It tells your app what to do, through the levers your app declared.
 
 ## Self-hosting
 

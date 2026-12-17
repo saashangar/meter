@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import type { PriceView, TimelineEventView, TimelineView } from '../api/generated/models';
+import type { CapChangeView, LeverPullView, PriceView, TimelineEventView, TimelineView } from '../api/generated/models';
+import type { LeverKey } from '../data/source';
 import { useSource } from '../data/context';
 import { clock, count, dayTitle, duration, itemName, money, monthName, niceDate, shiftMonth, thisMonth, unitPrice } from '../lib/format';
 import { go } from '../lib/route';
 import { eventTitle, tierName } from '../lib/words';
 import { Icon, kindIcon, type IconName } from '../ui/icons';
 import { copyText, useOverlay } from '../ui/overlay';
+import { CapCard, LinkCard, leverWords, workOf } from './Brake';
 
 /** One customer's month: what they pay, cost and leave you, and every event. */
 export function Customer({ id }: { id: string }) {
@@ -14,10 +16,10 @@ export function Customer({ id }: { id: string }) {
   const [view, setView] = useState<TimelineView | null>(null);
   const [prices, setPrices] = useState<PriceView[]>([]);
   const [missing, setMissing] = useState(false);
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     let live = true;
-    setView(null);
     source.timeline(id, month).then(
       (v) => live && setView(v),
       () => live && setMissing(true),
@@ -25,7 +27,7 @@ export function Customer({ id }: { id: string }) {
     return () => {
       live = false;
     };
-  }, [source, id, month]);
+  }, [source, id, month, round]);
   useEffect(() => {
     source.prices().then(setPrices, () => undefined);
   }, [source]);
@@ -44,7 +46,11 @@ export function Customer({ id }: { id: string }) {
   if (!view) return <main className="page narrow" id="v-cust" aria-busy="true">{backBtn}</main>;
 
   const unitOf = (item: string) => prices.find((p) => p.item === item)?.unit;
-  const days = groupByDay(view.events);
+  const days = groupByDay([
+    ...view.events.map((e) => ({ at: e.timestamp, e })),
+    ...view.changes.map((c) => ({ at: String(c.at), c })),
+    ...view.pulls.filter((p) => p.status !== 'failed').map((p) => ({ at: String(p.createdAt), p })),
+  ].sort((a, b) => b.at.localeCompare(a.at)));
   const current = month === thisMonth();
 
   return (
@@ -55,6 +61,7 @@ export function Customer({ id }: { id: string }) {
           <h1>{view.customerName}</h1>
           <div className="via"><i><Icon name={kindIcon(view.agentKind)} /></i>{view.agentName} works for them</div>
         </div>
+        <button className="btn taxi" onClick={() => go(`see/${id}`)}><Icon name="eye" />See what {firstName(view.customerName)} sees</button>
         <div className="seg" role="tablist" aria-label="Month">
           {[shiftMonth(thisMonth(), -1), thisMonth()].map((m) => (
             <button key={m} role="tab" aria-selected={m === month} onClick={() => setMonth(m)}>{monthName(m)}</button>
@@ -76,12 +83,22 @@ export function Customer({ id }: { id: string }) {
           <small>{view.nextPlan ? `Moves to ${view.nextPlan.name ?? tierName(view.nextPlan.tier)} from their next period` : 'No plan change waiting'}</small>
         </span>
       </div>
+      {current && (
+        <div className="care">
+          <CapCard customerId={id} kind={view.agentKind} onChange={() => setRound((r) => r + 1)} />
+          <LinkCard customerId={id} name={view.customerName} />
+        </div>
+      )}
       {days.length === 0 && <p className="note"><Icon name="clock" /><span>Nothing in {monthName(month)} yet.</span></p>}
       {days.map(([day, events]) => (
         <section key={day}>
           <h2 className="night">{day}</h2>
           <ol className="tl">
-            {events.map((e) => <Row key={e.id} e={e} kind={view.agentKind} unitOf={unitOf} />)}
+            {events.map((m) =>
+              'e' in m ? <Row key={m.e.id} e={m.e} kind={view.agentKind} unitOf={unitOf} />
+                : 'c' in m ? <Moment key={m.c.id} at={m.at} {...changeWords(m.c, view.agentKind, view.customerName)} />
+                  : <Moment key={m.p.id + m.p.status} at={m.at} {...pullWords(m.p, view.agentKind, view.customerName)} />,
+            )}
           </ol>
         </section>
       ))}
@@ -92,10 +109,12 @@ export function Customer({ id }: { id: string }) {
 
 const unitWord = (unit: string | undefined, n: number) => (unit ? ` ${unit}${n === 1 || unit.endsWith('s') ? '' : 's'}` : '');
 
-function groupByDay(events: TimelineEventView[]): [string, TimelineEventView[]][] {
-  const out: [string, TimelineEventView[]][] = [];
+type Item = { at: string } & ({ e: TimelineEventView } | { c: CapChangeView } | { p: LeverPullView });
+
+function groupByDay(events: Item[]): [string, Item[]][] {
+  const out: [string, Item[]][] = [];
   for (const e of events) {
-    const day = dayTitle(e.timestamp);
+    const day = dayTitle(e.at);
     const last = out[out.length - 1];
     if (last && last[0] === day) last[1].push(e);
     else out.push([day, [e]]);
@@ -152,6 +171,31 @@ function Row({ e, kind, unitOf }: { e: TimelineEventView; kind: string; unitOf: 
           <p>{priced ? `Provider prices as of ${niceDate(priced)}.` : 'Costs as your app sent them.'}</p>
         </div>
       </div>
+    </li>
+  );
+}
+
+const firstName = (name: string) => name.split(/[’']/)[0];
+
+function changeWords(c: CapChangeView, kind: string, name: string): { icon: IconName; title: string; sub: string } {
+  const w = workOf(kind);
+  if (c.to === 'go_cheap') return { icon: 'swap', title: 'Switched to the cheaper model', sub: `${name} passed the cap's first point. New ${w.many} only.` };
+  if (c.to === 'hand_off') return { icon: 'person', title: 'Handed off', sub: `${name} reached the cap: ${w.hand}.` };
+  return { icon: 'check', title: 'Back under the cap', sub: `New ${w.many} run as usual.` };
+}
+
+function pullWords(p: LeverPullView, kind: string, name: string): { icon: IconName; title: string; sub: string } {
+  const words = leverWords(p.lever as LeverKey, p.to, name, kind);
+  return p.status === 'undone'
+    ? { icon: 'undo', title: `Undone: ${words.label.toLowerCase()}`, sub: 'Your app put it back.' }
+    : { icon: words.icon, title: words.label, sub: `Your app took it. ${words.done}` };
+}
+
+function Moment({ at, icon, title, sub }: { at: string; icon: IconName; title: string; sub: string }) {
+  return (
+    <li>
+      <time dateTime={at}>{clock(at)}</time>
+      <div className="switch-ev"><span className="ic"><Icon name={icon} /></span><div><b>{title}</b><small>{sub}</small></div></div>
     </li>
   );
 }

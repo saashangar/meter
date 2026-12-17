@@ -8,6 +8,9 @@ import { DroidOffDuty } from '../ui/droid';
 import { Icon, kindIcon, kindName } from '../ui/icons';
 import { Odo } from '../ui/Odo';
 import { DialogHead, useOverlay } from '../ui/overlay';
+import type { LeverStateView } from '../api/generated/models';
+import type { LeverKey } from '../data/source';
+import { askLever, leverWords, workOf } from './Brake';
 
 const POLL_MS = 8000;
 // the biggest losses first; the rest wait behind one button
@@ -105,13 +108,29 @@ export function Center() {
     ));
   };
 
+  // a lever pull: ask first for what the buyer would feel, one click with Undo for the rest
+  const pullLever = (n: NeedView, l: LeverStateView, to: string) => {
+    const words = leverWords(l.key as LeverKey, to, n.customerName, n.agentKind);
+    const run = () => act(n.customerId, () => source.pullLever(n.customerId, l.key as LeverKey, to), words.done, true);
+    if (words.ask) askLever(overlay, words, run);
+    else void run();
+  };
+  const pulled = (n: NeedView) => n.levers.filter((l) => l.pullId);
+  const capLine = (n: NeedView) => {
+    const w = workOf(n.agentKind);
+    if (n.decision === 'go_cheap') return ` Past the first point of their cap: your app sends new ${w.many} to the cheaper model.`;
+    if (n.decision === 'hand_off') return ` At their cap: ${w.hand}.`;
+    return '';
+  };
+
   const agents = (margins?.agents ?? []).filter((a) => a.customers > 0);
   const total = agents.reduce((s, a) => s + cents(a.keep), 0);
   const made = agents.reduce((s, a) => s + cents(a.charged), 0);
   const cost = agents.reduce((s, a) => s + cents(a.cost), 0);
   const list = needs?.needs ?? [];
-  const open = list.filter((n) => !n.dismissalId && !n.nextPlan);
-  const done = list.filter((n) => n.dismissalId || n.nextPlan);
+  const settled = (n: NeedView) => (n.kind === 'setup' ? n.levers.some((l) => l.key === 'reread' && l.value === 'weekly') : !!(n.dismissalId || n.nextPlan));
+  const open = list.filter((n) => !settled(n));
+  const done = list.filter(settled);
 
   const openRows = (only?: AgentMarginView) =>
     overlay.open('Where it comes from', (close) => (
@@ -152,23 +171,58 @@ export function Center() {
           )}
           <ul className="needs" id="needs">
             {(all ? open : open.slice(0, SHOWN)).map((n, i) => (
-              <li key={n.customerId} data-need={n.customerId} className={`need${i === 0 ? ' pulse' : ''}${back === n.customerId ? ' back' : ''}`}>
+              <li key={n.kind + n.customerId} data-need={n.customerId} data-kind={n.kind} className={`need${i === 0 ? ' pulse' : ''}${back === n.customerId ? ' back' : ''}`}>
                 <div className="body">
                   <span className="face"><Icon name={kindIcon(n.agentKind)} /></span>
                   <h3>{n.customerName}</h3>
-                  <span className="amt"><span className="sr">losing </span>{money(-n.loss, false)}</span>
-                  <p>
-                    {n.agentName} works for them on {tierName(n.plan)}. They pay {money(n.charged)} and their {workNoun(n.agentKind)} have cost you {money(n.cost)} this month.
-                    {n.suggestedPlan && ` On ${n.suggestedPlan.name ?? tierName(n.suggestedPlan.tier)} they'd pay ${money(n.suggestedPlan.charged)}.`}
-                  </p>
+                  {n.kind === 'setup' ? (
+                    <>
+                      <span className="amt setup"><span className="sr">setup work </span>{money(n.setupCost, false)}</span>
+                      <p>
+                        Re-reading their site every night has cost you {money(n.setupCost)} this month. They don't feel it either way: re-read weekly and it costs about a seventh.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <span className="amt"><span className="sr">losing </span>{money(-n.loss, false)}</span>
+                      <p>
+                        {n.agentName} works for them on {tierName(n.plan)}. They pay {money(n.charged)} and their {workNoun(n.agentKind)} have cost you {money(n.cost)} this month.
+                        {n.suggestedPlan && ` On ${n.suggestedPlan.name ?? tierName(n.suggestedPlan.tier)} they'd pay ${money(n.suggestedPlan.charged)}.`}
+                        {capLine(n)}
+                      </p>
+                    </>
+                  )}
+                  {pulled(n).map((l) => (
+                    <div className="pulled" key={l.key}>
+                      <Icon name={leverWords(l.key as LeverKey, l.value, n.customerName, n.agentKind).icon} />
+                      <span>{leverWords(l.key as LeverKey, l.value, n.customerName, n.agentKind).done}</span>
+                      <button className="btn" disabled={busy === n.customerId} onClick={() => act(n.customerId, () => source.undoPull(l.pullId!), 'Undone. Your app put it back.')}>
+                        <Icon name="undo" />Undo
+                      </button>
+                    </div>
+                  ))}
                   <div className="acts">
-                    {n.suggestedPlan && (
+                    {n.kind === 'setup' && n.levers.filter((l) => l.key === 'reread' && l.value === 'nightly').map((l) => (
+                      <button key={l.key} className="btn dark" data-lever="reread" disabled={busy === n.customerId} onClick={() => pullLever(n, l, 'weekly')}>
+                        <Icon name="refresh" />Re-read weekly
+                      </button>
+                    ))}
+                    {n.kind === 'loss' && n.suggestedPlan && (
                       <button className="btn dark" disabled={busy === n.customerId} onClick={() => askPlan(n)}>
                         <Icon name="tag" />Move to {n.suggestedPlan.name ?? tierName(n.suggestedPlan.tier)}
                       </button>
                     )}
+                    {n.levers.filter((l) => !l.pullId && l.key !== 'reread').map((l) => {
+                      const to = l.key === 'model' ? 'cheap' : 'paused';
+                      const words = leverWords(l.key as LeverKey, to, n.customerName, n.agentKind);
+                      return (
+                        <button key={l.key} className="btn" data-lever={l.key} disabled={busy === n.customerId} onClick={() => pullLever(n, l, to)}>
+                          <Icon name={words.icon} />{words.label}
+                        </button>
+                      );
+                    })}
                     <button className="btn quiet" onClick={() => go(`c/${n.customerId}`)}><Icon name="clock" />See their month</button>
-                    <button
+                    {n.kind === 'loss' && <button
                       className="btn icon quiet"
                       aria-label="Leave it for now"
                       title="Leave it for now"
@@ -176,7 +230,7 @@ export function Center() {
                       onClick={() => act(n.customerId, () => source.leaveForNow(n.customerId, month), `Left ${n.customerName} for now`)}
                     >
                       <Icon name="x" />
-                    </button>
+                    </button>}
                   </div>
                 </div>
               </li>
@@ -189,11 +243,11 @@ export function Center() {
               </li>
             )}
             {done.map((n) => (
-              <li key={n.customerId} data-need={n.customerId} className="need done">
+              <li key={n.kind + n.customerId} data-need={n.customerId} data-kind={n.kind} className="need done">
                 <div className="line">
-                  <Icon name={n.nextPlan ? 'tag' : 'x'} />
+                  <Icon name={n.kind === 'setup' ? 'refresh' : n.nextPlan ? 'tag' : 'x'} />
                   <span>
-                    {n.nextPlan
+                    {n.kind === 'setup' ? leverWords('reread', 'weekly', n.customerName, n.agentKind).done : n.nextPlan
                       ? `${n.customerName} moves to ${n.nextPlan.name ?? tierName(n.nextPlan.tier)} from their next period.`
                       : `Left ${n.customerName} for now. Back here next month if they still cost you more than they pay.`}
                   </span>
@@ -203,8 +257,11 @@ export function Center() {
                     onClick={() =>
                       act(
                         n.customerId,
-                        () => (n.nextPlan ? source.cancelPlanChange(n.customerId) : source.undoLeave(n.dismissalId!)),
-                        n.nextPlan ? 'Plan change cancelled' : `${n.customerName} is back in Needs you`,
+                        () =>
+                          n.kind === 'setup'
+                            ? source.undoPull(n.levers.find((l) => l.key === 'reread')!.pullId!)
+                            : n.nextPlan ? source.cancelPlanChange(n.customerId) : source.undoLeave(n.dismissalId!),
+                        n.kind === 'setup' ? `${n.customerName}'s site is re-read nightly again` : n.nextPlan ? 'Plan change cancelled' : `${n.customerName} is back in Needs you`,
                         true,
                       )
                     }

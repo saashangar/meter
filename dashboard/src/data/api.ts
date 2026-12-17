@@ -10,6 +10,25 @@ import {
   consoleUndismiss,
   consoleWhoami,
 } from '../api/generated/console/console';
+import {
+  brakeCap,
+  brakeCaps,
+  brakeLeverList,
+  brakeLeverState,
+  brakePull,
+  brakeRemoveCap,
+  brakeSetCap,
+  brakeSettingsGet,
+  brakeSettingsPut,
+  brakeToggle,
+  brakeUndoPull,
+} from '../api/generated/brake/brake';
+import {
+  buyerAdminLinkGet,
+  buyerAdminLinkIssue,
+  buyerAdminLinkRevoke,
+  buyerAdminPreview,
+} from '../api/generated/buyer/buyer';
 import { costMargins, costPrices } from '../api/generated/cost/cost';
 import type { MeterSource } from './source';
 
@@ -39,5 +58,20 @@ export function apiSource(adminKey: () => string | null): MeterSource {
     billCheck: async (month) => (await consoleBillCheck(month, as())).data,
     enterBill: async (month, amount) =>
       (await consoleEnterBill(month, { amount }, as())).data,
+    caps: async () => (await brakeCaps(as())).data,
+    cap: async (id) => (await brakeCap(id, as())).data,
+    setCap: async (id, cap) => (await brakeSetCap(id, cap, as())).data,
+    removeCap: async (id) => (await brakeRemoveCap(id, as())).data,
+    levers: async () => (await brakeLeverList(as())).data,
+    toggleLever: async (key, enabled) => (await brakeToggle(key, { enabled }, as())).data,
+    customerLevers: async (id) => (await brakeLeverState(id, as())).data,
+    pullLever: async (id, key, to) => (await brakePull(id, key, { to }, as())).data,
+    undoPull: async (pullId) => (await brakeUndoPull(pullId, as())).data,
+    settings: async () => (await brakeSettingsGet(as())).data,
+    saveSettings: async (s) => (await brakeSettingsPut(s, as())).data,
+    buyerPreview: async (id) => (await buyerAdminPreview(id, as())).data,
+    buyerLink: async (id) => (await buyerAdminLinkGet(id, as())).data,
+    issueBuyerLink: async (id) => (await buyerAdminLinkIssue(id, as())).data,
+    revokeBuyerLink: async (id) => (await buyerAdminLinkRevoke(id, as())).data,
   };
 }

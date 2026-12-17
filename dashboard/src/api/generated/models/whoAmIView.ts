@@ -8,4 +8,6 @@
 
 export interface WhoAmIView {
   admin: boolean;
+  /** Which demo data set this database was seeded from */
+  demoFixture?: string;
 }

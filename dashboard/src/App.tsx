@@ -7,6 +7,7 @@ import { Center } from './screens/Center';
 import { Customer } from './screens/Customer';
 import { MonthEnd } from './screens/MonthEnd';
 import { Prices } from './screens/Prices';
+import { See } from './screens/See';
 import { SignIn } from './screens/SignIn';
 import { DemoTag } from './ui/DemoTag';
 import { Sprite } from './ui/icons';
@@ -14,7 +15,7 @@ import { OverlayProvider } from './ui/overlay';
 import { Top } from './ui/Top';
 
 // Screens that need the admin key on a real Meter; the demo has none to ask for.
-const LOCKED = new Set(['center', 'c', 'month', 'prices']);
+const LOCKED = new Set(['center', 'c', 'month', 'prices', 'see']);
 
 export function App({ source }: { source: MeterSource }) {
   const route = useRoute();
@@ -24,7 +25,7 @@ export function App({ source }: { source: MeterSource }) {
   let name = route.name || (signedIn ? 'center' : 'calc');
   if (LOCKED.has(name) && !signedIn) name = 'signin';
   if (name === 'signin' && demo) name = 'center';
-  if (!['calc', 'signin', ...LOCKED].includes(name) || (name === 'c' && !route.id)) {
+  if (!['calc', 'signin', ...LOCKED].includes(name) || ((name === 'c' || name === 'see') && !route.id)) {
     name = signedIn ? 'center' : 'calc';
     queueMicrotask(() => go(name));
   }
@@ -33,11 +34,12 @@ export function App({ source }: { source: MeterSource }) {
     <SourceContext.Provider value={source}>
       <OverlayProvider>
         <Sprite />
-        {name !== 'signin' && <Top here={name} signedIn={signedIn} demo={demo} />}
+        {name !== 'signin' && name !== 'see' && <Top here={name} signedIn={signedIn} demo={demo} />}
         {name === 'calc' && <Calculator signedIn={signedIn} />}
         {name === 'signin' && <SignIn />}
         {name === 'center' && <Center />}
         {name === 'c' && <Customer id={route.id!} key={route.id} />}
+        {name === 'see' && <See id={route.id!} key={route.id} />}
         {name === 'month' && <MonthEnd />}
         {name === 'prices' && <Prices />}
         {demo && <DemoTag />}

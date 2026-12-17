@@ -1,5 +1,15 @@
 import type {
   BillCheckView,
+  BuyerLinkView,
+  BuyerView,
+  CapListView,
+  CapStatusView,
+  CustomerLeversView,
+  LeverListView,
+  LeverPullView,
+  SetCapDto,
+  SettingsDto,
+  SettingsView,
   DeletedView,
   DismissalView,
   FeedItemView,
@@ -41,4 +51,25 @@ export interface MeterSource {
   prices(): Promise<PriceView[]>;
   billCheck(month: string): Promise<BillCheckView>;
   enterBill(month: string, amount: number): Promise<BillCheckView>;
+
+  // the brake: caps the founder sets, and levers the founder's app declared
+  caps(): Promise<CapListView>;
+  cap(customerId: string): Promise<CapStatusView>;
+  setCap(customerId: string, cap: SetCapDto): Promise<CapStatusView>;
+  removeCap(customerId: string): Promise<CapStatusView>;
+  levers(): Promise<LeverListView>;
+  toggleLever(key: LeverKey, enabled: boolean): Promise<LeverListView>;
+  customerLevers(customerId: string): Promise<CustomerLeversView>;
+  pullLever(customerId: string, key: LeverKey, to: string): Promise<LeverPullView>;
+  undoPull(pullId: string): Promise<LeverPullView>;
+  settings(): Promise<SettingsView>;
+  saveSettings(settings: SettingsDto): Promise<SettingsView>;
+
+  // what the founder's customer sees
+  buyerPreview(customerId: string): Promise<BuyerView>;
+  buyerLink(customerId: string): Promise<BuyerLinkView>;
+  issueBuyerLink(customerId: string): Promise<BuyerLinkView>;
+  revokeBuyerLink(customerId: string): Promise<BuyerLinkView>;
 }
+
+export type LeverKey = 'model' | 'reread' | 'pause';

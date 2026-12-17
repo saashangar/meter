@@ -1,0 +1,98 @@
+/* ---------- the brake: caps, levers, links ---------- */
+.switch-ev{display:flex;gap:14px;align-items:center;background:var(--taxi);border-radius:24px;padding:12px 18px 12px 10px;min-height:62px}
+.switch-ev .ic{width:42px;height:42px;border-radius:15px;background:var(--ink);color:var(--taxi);display:grid;place-items:center;flex:none}
+.switch-ev b{display:block;font-weight:600}
+.switch-ev small{display:block;font-size:14px}
+.see{display:flex;flex-direction:column;align-items:center;padding:24px 16px 56px}
+.see .over{display:flex;align-items:center;gap:14px;width:100%;max-width:390px;margin-bottom:18px}
+.see .over p{font-size:15px;color:var(--soft);line-height:1.3}
+.see .over .btn{background:var(--sheet);box-shadow:var(--lift);flex:none}
+.phone{width:100%;max-width:390px;background:#fff;border-radius:48px;padding:30px 22px 34px;box-shadow:0 4px 10px rgba(74,55,8,.08),0 40px 70px -30px rgba(74,55,8,.45);color:#18262C;--b:#0E5966;--b-bg:#E4F0F0}
+.phone .logo{display:flex;align-items:center;gap:11px;font-weight:600;font-size:17px}
+.phone .logo svg{width:42px;height:42px}
+.phone h1{font-size:30px;font-weight:600;letter-spacing:-.025em;line-height:1.08;margin:28px 0 6px}
+.phone .sub{color:#526268}
+.phone .big{display:block;width:100%;text-align:left;background:var(--b);color:#fff;border-radius:30px;padding:22px;margin-top:22px;transition:transform .2s var(--ease),box-shadow .2s var(--ease)}
+.phone .big b{display:block;font-size:76px;line-height:.95;font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.phone .big span{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-weight:500}
+.phone .pair{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.phone .stat{display:grid;grid-template-columns:46px 1fr auto 18px;gap:12px;align-items:center;text-align:left;padding:12px 14px 12px 12px;border-radius:24px;background:var(--b-bg);transition:transform .2s var(--ease),box-shadow .2s var(--ease)}
+.phone .big:hover,.phone .stat:hover{transform:translateY(-2px);box-shadow:0 14px 24px -14px rgba(14,89,102,.6)}
+.phone .stat i{width:46px;height:46px;border-radius:16px;background:#fff;color:var(--b);display:grid;place-items:center}
+.phone .stat span{font-weight:500;line-height:1.25}
+.phone .stat b{font-size:30px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.phone .stat svg.ch,.phone .big svg.ch{transition:transform .25s var(--ease)}
+.phone [aria-expanded="true"] svg.ch{transform:rotate(180deg)}
+.phone .rows{list-style:none;padding:4px 6px 4px}
+.phone .rows li{display:grid;grid-template-columns:1fr auto auto;gap:12px;padding:9px 8px;font-size:14px;font-variant-numeric:tabular-nums}
+.phone .rows li span:last-child{min-width:74px;text-align:right;color:#526268}
+.phone .rows p{font-size:13px;color:#526268;padding:4px 8px 6px}
+.phone .bill{margin-top:26px;padding:20px 22px;border-radius:28px;background:#fff;box-shadow:0 2px 4px rgba(14,60,70,.05),0 14px 30px -14px rgba(14,60,70,.28)}
+.phone .bill .r{display:flex;justify-content:space-between;align-items:baseline}
+.phone .bill .r span{font-weight:500}
+.phone .bill .r b{font-size:32px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.phone .bill p{font-size:14px;color:#526268;margin-top:4px}
+.phone .bill .bar{height:12px;border-radius:999px;background:var(--b-bg);margin-top:18px;overflow:hidden}
+.phone .bill .bar i{display:block;height:100%;border-radius:999px;background:var(--b);width:100%}
+.phone .bill .used{display:flex;justify-content:space-between;font-size:14px;margin-top:9px;gap:12px}
+.phone .bill .note{display:flex;gap:10px;align-items:flex-start;background:var(--b-bg);border-radius:18px;padding:12px 14px;margin-top:16px;color:#18262C}
+.levers{list-style:none;display:flex;flex-direction:column;gap:8px;margin-top:20px}
+.levers label{display:grid;grid-template-columns:44px 1fr 56px;gap:13px;align-items:center;padding:10px;border-radius:22px;cursor:pointer;transition:background-color .2s}
+.levers label:hover{background:var(--paper)}
+.levers .ic{width:44px;height:44px;border-radius:15px;background:var(--paper);display:grid;place-items:center;transition:background-color .25s}
+.levers label:has(input:checked) .ic{background:var(--taxi)}
+.levers b{display:block;font-weight:600;line-height:1.25}
+.levers small{display:block;color:var(--soft);font-size:13px;line-height:1.3;margin-top:2px}
+.levers input{-webkit-appearance:none;appearance:none;width:56px;height:32px;border-radius:999px;background:var(--well);position:relative;cursor:pointer;transition:background-color .25s}
+.levers input::after{content:"";position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:var(--sheet);box-shadow:0 2px 6px rgba(74,55,8,.3);transition:transform .28s var(--ease)}
+.levers input:checked{background:var(--ink)}
+.levers input:checked::after{transform:translateX(24px);background:var(--taxi)}
+.plan-note{display:flex;align-items:center;gap:10px;background:var(--well);border-radius:999px;padding:6px 6px 6px 16px;font-size:14px;margin:-2px 8px 4px}
+.plan-note span{flex:1}
+.plan-note .btn{min-height:38px;padding:7px 14px;font-size:14px;background:var(--sheet)}
+.phone .logo img{width:42px;height:42px;border-radius:15px;object-fit:cover}
+.card .levers{margin-top:10px}
+.card > p.lead{color:var(--soft);font-size:15px;margin-top:6px}
+.care{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;align-items:start}
+.care .card + .card{margin-top:0}
+.care .wide{grid-column:1 / -1}
+.care h2{font-size:19px}
+.capbar{position:relative;height:18px;border-radius:999px;background:var(--paper);margin-top:18px;overflow:hidden}
+.capbar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--taxi);transform-origin:left;animation:grow .6s var(--ease)}
+.steps{list-style:none;display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.steps li{display:grid;grid-template-columns:38px 1fr;gap:12px;align-items:center;font-size:15px;line-height:1.35}
+.steps .ic{width:38px;height:38px;border-radius:13px;background:var(--paper);display:grid;place-items:center}
+.steps .ic.hit{background:var(--taxi)}
+.steps small{display:block;color:var(--soft);font-size:13px}
+.care .card .btn.wide-btn{margin-top:16px;background:var(--well)}
+.care .plan-note{margin:14px 0 0;border-radius:20px}
+.linkrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--paper);border-radius:18px;padding:7px 7px 7px 14px;margin-top:14px}
+.linkrow code{font:500 14px/1.3 ui-monospace,"Ubuntu Sans Mono","DejaVu Sans Mono",monospace;flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.linkrow .btn{background:var(--sheet);min-height:40px;padding:8px 14px;font-size:14px}
+.charge{display:flex;flex-direction:column;gap:10px;border:0;min-width:0}
+.charge legend{margin-bottom:0}
+.charge .pick.hows{margin-top:8px}
+.form .charge .pick.hows{margin-top:0}
+.form .charge legend{margin-bottom:8px}
+.phone .big.still:hover{transform:none;box-shadow:none}
+.phone .bill .ln{display:flex;justify-content:space-between;gap:12px;font-size:14px;margin-top:8px;font-variant-numeric:tabular-nums}
+.phone .bill .ln:first-of-type{margin-top:16px}
+.phone .bill .ln b{font-weight:600}
+.phone .bill .still-moving{margin-top:16px}
+@media (max-width:620px){
+  .phone{border-radius:38px;padding:26px 18px 28px}
+  .care{grid-template-columns:1fr}
+}
+/* not in the mock */
+.cap-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.care .cap-acts .btn.wide-btn{margin-top:0}
+.need .pulled{grid-column:1 / -1;display:flex;align-items:center;gap:10px;background:var(--well);border-radius:20px;padding:6px 6px 6px 14px;font-size:14px;margin-top:10px}
+.need .pulled span{flex:1}
+.need .pulled .btn{min-height:38px;padding:7px 14px;font-size:14px;background:var(--sheet)}
+.need .amt.setup{color:var(--ink)}
+.lead.small{font-size:14px;margin-top:10px}
+.caps-list button{display:grid;grid-template-columns:44px 1fr;gap:13px;align-items:center;padding:10px;border-radius:22px;width:100%;text-align:left}
+.caps-list button:hover{background:var(--paper)}
+.caps-list .ic.hit{background:var(--taxi)}
+.buyer-only{min-height:100vh;background:var(--paper)}
+.cust-head .btn.taxi{align-self:center}

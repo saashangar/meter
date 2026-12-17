@@ -5,6 +5,8 @@
  * Usage, cost and invoices per customer and agent
  * OpenAPI spec version: 1.0
  */
+import type { CapChangeView } from './capChangeView';
+import type { LeverPullView } from './leverPullView';
 import type { PlanRefView } from './planRefView';
 import type { TimelineEventView } from './timelineEventView';
 import type { TimelineViewAgentKind } from './timelineViewAgentKind';
@@ -32,4 +34,8 @@ export interface TimelineView {
   nextPlan: PlanRefView | null;
   /** The month's events, newest first, up to 200 */
   events: TimelineEventView[];
+  /** Cap state changes, newest first */
+  changes: CapChangeView[];
+  /** Lever pulls, newest first */
+  pulls: LeverPullView[];
 }

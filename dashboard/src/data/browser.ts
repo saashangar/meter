@@ -14,12 +14,31 @@ import {
   rollup,
   suggestPlan,
   toMicros,
+  ASK_FIRST,
+  capDecision,
+  capThresholds,
+  DEMO_BRAND,
+  decisionReason,
+  LEVER_KEYS,
+  LEVERS,
+  type Cap,
+  type Decision,
   type DemoCustomer,
   type DemoEvent,
   type MarginPerson,
 } from 'meter-core';
 import type {
   BillCheckView,
+  BuyerLinkView,
+  BuyerView,
+  CapListView,
+  CapStatusView,
+  CapView,
+  CustomerLeversView,
+  LeverListView,
+  LeverPullView,
+  SetCapDto,
+  SettingsView,
   CostLineView,
   FeedItemView,
   MarginsView,
@@ -31,11 +50,12 @@ import type {
   TimelineView,
 } from '../api/generated/models';
 import { ApiError } from '../lib/fetcher';
-import type { DemoControls, MeterSource } from './source';
+import type { DemoControls, LeverKey, MeterSource } from './source';
 
 // The demo with no server. The world is rebuilt from the shared fixture and
 // the moment it was seeded, so only what the visitor changed is kept in
-// localStorage: dismissals, plan changes, bills and who walked in. The
+// localStorage: dismissals, plan changes, bills, who walked in, caps, lever
+// pulls and buyer links. The
 // numbers run through the same meter-core functions as the API.
 
 const KEY = 'meter-demo-v1';
@@ -47,6 +67,13 @@ interface Saved {
   nextPlans: Record<string, string>;
   bills: Record<string, number>;
   arrivals: { customer: DemoCustomer; at: string }[];
+  // the brake
+  caps: Record<string, Cap>;
+  decisions: Record<string, Decision>;
+  changes: { id: string; customerId: string; from: Decision; to: Decision; spent: number; at: string }[];
+  leversOff: LeverKey[];
+  pulls: { id: string; customerId: string; lever: LeverKey; from: string; to: string; status: 'done' | 'undone'; createdAt: string }[];
+  links: Record<string, string>;
 }
 
 interface Plan {
@@ -80,13 +107,27 @@ interface World {
   events: CostedEvent[];
 }
 
-const fresh = (now = new Date()): Saved => ({ v: 1, seededAt: now.toISOString(), dismissals: [], nextPlans: {}, bills: {}, arrivals: [] });
+const fresh = (now = new Date()): Saved => ({
+  v: 1,
+  seededAt: now.toISOString(),
+  dismissals: [],
+  nextPlans: {},
+  bills: {},
+  arrivals: [],
+  caps: {},
+  decisions: {},
+  changes: [],
+  leversOff: [],
+  pulls: [],
+  links: {},
+});
 
 function read(storage: Storage | null): Saved {
   try {
     const saved = JSON.parse(storage?.getItem(KEY) ?? 'null') as Saved | null;
     // a new month starts the demo over: its story is always this month and last
-    if (saved?.v === 1 && monthOf(new Date(saved.seededAt)) === monthOf(new Date())) return saved;
+    // fields added since a visitor's last time start empty
+    if (saved?.v === 1 && monthOf(new Date(saved.seededAt)) === monthOf(new Date())) return { ...fresh(), ...saved };
   } catch {
     // unreadable state starts fresh
   }
@@ -241,6 +282,7 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
       const next = DEMO_ARRIVALS[world.saved.arrivals.length];
       if (!next) return null;
       change((s) => s.arrivals.push({ customer: next, at: new Date().toISOString() }));
+      change((s) => evaluate(s, next.slug));
       return feedItem(world.events.find((e) => e.event.customer === next.slug)!);
     },
     reset() {
@@ -249,17 +291,152 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
     },
   };
 
+  // ---------- the brake, on the same core math as the API ----------
+
+  // In the demo the founder's app declared every lever. Nothing is called: a pull just takes.
+  const DEMO_LEVER_URL = 'https://your-app.example/meter/levers';
+  const spentOf = (customerId: string, cap: Cap | undefined) => {
+    const mine = inMonth(monthOf(new Date())).filter((e) => e.event.customer === customerId);
+    if (cap?.measure === 'events') return mine.length;
+    return fromMicros(mine.reduce((s, e) => s + toMicros(e.cost.total), 0n));
+  };
+  const capView = (cap: Cap): CapView => {
+    const t = capThresholds(cap);
+    return { measure: cap.measure, limit: Number(cap.limit), goCheapAt: Number(cap.goCheapAt), handOffAt: Number(cap.handOffAt), goCheapFrom: t.goCheap, handOffFrom: t.handOff };
+  };
+  const capStatus = (customerId: string): CapStatusView => {
+    const c = customerOf(customerId);
+    const cap = world.saved.caps[customerId];
+    const spent = cap ? spentOf(customerId, cap) : 0;
+    const decision = capDecision(spent, cap);
+    return { customerId, customerName: c.name, spent, decision, reason: decisionReason(decision, spent, cap), ...(cap ? { cap: capView(cap) } : {}) };
+  };
+  /** Records a change of state once, as the API does. */
+  const evaluate = (s: Saved, customerId: string) => {
+    const cap = s.caps[customerId];
+    const spent = cap ? spentOf(customerId, cap) : 0;
+    const to = capDecision(spent, cap);
+    const from = s.decisions[customerId] ?? 'ok';
+    if (from === to) return;
+    s.decisions[customerId] = to;
+    s.changes.push({ id: `change-${customerId}-${Date.now()}-${s.changes.length}`, customerId, from, to, spent, at: new Date().toISOString() });
+  };
+  const leverList = (): LeverListView => ({
+    levers: LEVER_KEYS.map((key) => ({ key, url: DEMO_LEVER_URL, enabled: !world.saved.leversOff.includes(key), askFirst: ASK_FIRST[key], values: [...LEVERS[key]] })),
+  });
+  const lastDone = (customerId: string, lever: LeverKey) =>
+    [...world.saved.pulls].reverse().find((p) => p.customerId === customerId && p.lever === lever && p.status === 'done');
+  const leverState = (customerId: string) =>
+    LEVER_KEYS.filter((k) => !world.saved.leversOff.includes(k)).map((key) => {
+      const last = lastDone(customerId, key);
+      return { key, value: last?.to ?? LEVERS[key][0], ...(last ? { pullId: last.id } : {}) };
+    });
+  const pullView = (p: Saved['pulls'][number]): LeverPullView => ({ ...p });
+
+  const brake = {
+    caps: async (): Promise<CapListView> => ({ caps: Object.keys(world.saved.caps).filter((id) => world.customers.some((c) => c.id === id)).map(capStatus) }),
+    cap: async (id: string) => capStatus(id),
+    async setCap(id: string, dto: SetCapDto) {
+      customerOf(id);
+      if (dto.hand_off_at < dto.go_cheap_at) throw refused('hand_off_at must be at least go_cheap_at');
+      if (dto.measure === 'events' && !Number.isInteger(dto.limit)) throw refused('An events cap is a whole number');
+      change((s) => {
+        s.caps[id] = { measure: dto.measure, limit: dto.limit, goCheapAt: dto.go_cheap_at, handOffAt: dto.hand_off_at };
+        evaluate(s, id);
+      });
+      return capStatus(id);
+    },
+    async removeCap(id: string) {
+      customerOf(id);
+      change((s) => {
+        delete s.caps[id];
+        evaluate(s, id);
+      });
+      return capStatus(id);
+    },
+    levers: async () => leverList(),
+    async toggleLever(key: LeverKey, enabled: boolean) {
+      change((s) => (s.leversOff = enabled ? s.leversOff.filter((k) => k !== key) : [...new Set([...s.leversOff, key])]));
+      return leverList();
+    },
+    customerLevers: async (id: string): Promise<CustomerLeversView> => (customerOf(id), { customerId: id, levers: leverState(id) }),
+    async pullLever(id: string, key: LeverKey, to: string) {
+      customerOf(id);
+      if (world.saved.leversOff.includes(key)) throw new ApiError(404, { message: 'That lever is switched off' });
+      if (!(LEVERS[key] as readonly string[]).includes(to)) throw refused(`${key} takes ${LEVERS[key].join(' or ')}`);
+      const from = lastDone(id, key)?.to ?? LEVERS[key][0];
+      if (from === to) throw new ApiError(409, { message: `Already on ${to}` });
+      const pull = { id: `pull-${id}-${key}-${Date.now()}`, customerId: id, lever: key, from, to, status: 'done' as const, createdAt: new Date().toISOString() };
+      change((s) => s.pulls.push(pull));
+      return pullView(pull);
+    },
+    async undoPull(pullId: string) {
+      const pull = world.saved.pulls.find((p) => p.id === pullId);
+      if (!pull) throw new ApiError(404, { message: 'No such lever pull' });
+      if (pull.status !== 'done' || lastDone(pull.customerId, pull.lever)?.id !== pull.id) throw new ApiError(409, { message: 'That one cannot be undone now' });
+      change((s) => (s.pulls.find((p) => p.id === pullId)!.status = 'undone'));
+      return pullView({ ...pull, status: 'undone' });
+    },
+    settings: async (): Promise<SettingsView> => ({ brandName: DEMO_BRAND }),
+    saveSettings: async (): Promise<SettingsView> => {
+      throw refused('The demo keeps its brand');
+    },
+    async buyerPreview(id: string): Promise<BuyerView> {
+      const c = customerOf(id);
+      const month = monthOf(new Date());
+      const mine = inMonth(month)
+        .filter((e) => e.event.customer === id && !e.event.cost_lines.some((l) => l.kind === 'setup'))
+        .map((e) => e.event)
+        .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+      const plan = world.plans.find((p) => p.id === c.planId)!;
+      const row = (e: DemoEvent) => ({ at: e.timestamp, outcome: e.outcome, durationMs: e.duration_ms });
+      const count = (o: string) => mine.filter((e) => e.outcome === o).length;
+      const units = mine.reduce((s, e) => s + Math.round((e.units ?? 0) * 100), 0) / 100;
+      return {
+        brandName: DEMO_BRAND,
+        customerName: c.name,
+        month,
+        agentKind: agentOf(c.agentId).kind,
+        handled: mine.length,
+        booked: count('booked'),
+        resolved: count('resolved'),
+        failed: count('failed'),
+        bill: { amount: margins(month).customers.find((m) => m.customerId === id)!.charged, planName: plan.name, includedUnits: plan.includedUnits, usedUnits: units },
+        recent: mine.slice(0, 20).map(row),
+        recentBooked: mine.filter((e) => e.outcome === 'booked').slice(0, 20).map(row),
+      };
+    },
+    buyerLink: async (id: string): Promise<BuyerLinkView> =>
+      (customerOf(id), world.saved.links[id] ? { customerId: id, live: true, createdAt: world.saved.links[id] } : { customerId: id, live: false }),
+    async issueBuyerLink(id: string): Promise<BuyerLinkView> {
+      customerOf(id);
+      const at = new Date().toISOString();
+      change((s) => (s.links[id] = at));
+      return { customerId: id, live: true, createdAt: at, token: `demo-${id}` };
+    },
+    async revokeBuyerLink(id: string): Promise<BuyerLinkView> {
+      customerOf(id);
+      change((s) => delete s.links[id]);
+      return { customerId: id, live: false };
+    },
+  };
+
   return {
     kind: 'browser',
     demo,
+    ...brake,
     signIn: async () => undefined,
     margins: async (month) => margins(month),
     async needs(month) {
       const m = margins(month);
       const { usage } = usageOf(month);
-      const needs: NeedView[] = m.customers
-        .filter((c) => c.losing)
-        .sort((a, b) => b.loss - a.loss)
+      const canReread = !world.saved.leversOff.includes('reread');
+      const wants: Record<'loss' | 'setup', LeverKey[]> = { loss: ['model', 'pause'], setup: ['reread'] };
+      const rows = [
+        ...m.customers.filter((c) => c.losing).sort((a, b) => b.loss - a.loss),
+        ...(canReread ? m.customers.filter((c) => !c.losing && c.setupCost > 0).sort((a, b) => b.setupCost - a.setupCost) : []),
+      ];
+      const needs: NeedView[] = rows
         .map((row) => {
           const c = customerOf(row.customerId);
           const pick = suggestPlan(
@@ -273,8 +450,13 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
             dismissalId: world.saved.dismissals.find((d) => d.customerId === c.id && d.month === month)?.id ?? null,
             nextPlan: planRef(world.saved.nextPlans[c.id]),
             suggestedPlan: pick ? { ...planRef(pick.plan.id)!, charged: pick.charged } : null,
+            kind: (row.losing ? 'loss' : 'setup') as NeedView['kind'],
+            decision: world.saved.decisions[c.id] ?? 'ok',
+            levers: leverState(c.id).filter((l) => wants[row.losing ? 'loss' : 'setup'].includes(l.key)),
           };
-        });
+        })
+        // a setup need is done once its customer is re-read weekly and that is not undoable any more
+        .filter((n) => n.kind === 'loss' || n.levers.some((l) => l.value === 'nightly' || l.pullId));
       return { month, needs };
     },
     feed: async (limit) =>
@@ -336,6 +518,14 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
         currentPlan: planRef(c.planId)!,
         nextPlan: planRef(world.saved.nextPlans[customerId]),
         events,
+        changes: world.saved.changes
+          .filter((x) => x.customerId === customerId && monthOf(new Date(x.at)) === month)
+          .reverse()
+          .map(({ customerId: _, ...x }) => x),
+        pulls: world.saved.pulls
+          .filter((x) => x.customerId === customerId && monthOf(new Date(x.createdAt)) === month)
+          .reverse()
+          .map(pullView),
       };
     },
     prices: async () => world.prices.map(({ effectiveFromDate: _, ...p }) => p),

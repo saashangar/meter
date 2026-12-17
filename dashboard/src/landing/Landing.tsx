@@ -70,7 +70,7 @@ export function Landing() {
           </div>
           <div className={`receipt ${receipt}`} id="receipt" ref={receiptRef}>
             <div className="roll"><div className="paper">
-              <h3 style={{ '--k': 0 } as CSSProperties}>Doug's Dental<small>December</small></h3>
+              <h3 style={{ '--k': 0 } as CSSProperties}>Doug's Dental<small>{__BUILD_MONTH__}</small></h3>
               <ul>
                 <li style={{ '--k': 1 } as CSSProperties}><span>Calls answered</span><b>312</b></li>
                 <li style={{ '--k': 2 } as CSSProperties}><span>Appointments booked</span><b>41</b></li>

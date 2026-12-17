@@ -5,7 +5,10 @@
  * Usage, cost and invoices per customer and agent
  * OpenAPI spec version: 1.0
  */
+import type { LeverStateView } from './leverStateView';
 import type { NeedViewAgentKind } from './needViewAgentKind';
+import type { NeedViewDecision } from './needViewDecision';
+import type { NeedViewKind } from './needViewKind';
 import type { PlanRefView } from './planRefView';
 import type { SuggestedPlanView } from './suggestedPlanView';
 
@@ -36,4 +39,10 @@ export interface NeedView {
   nextPlan: PlanRefView | null;
   /** Another plan of the same agent that would cover more of the cost */
   suggestedPlan: SuggestedPlanView | null;
+  /** loss: losing money. setup: setup work that could run less often */
+  kind: NeedViewKind;
+  /** Where their cap stands */
+  decision: NeedViewDecision;
+  /** Switched-on levers that apply to this need */
+  levers: LeverStateView[];
 }
