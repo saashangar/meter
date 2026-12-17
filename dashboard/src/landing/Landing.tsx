@@ -128,7 +128,7 @@ export function Landing() {
       <rect x="-3" y="-33" width="6" height="11" fill="#1B1915"/><rect x="-16" y="-46" width="32" height="18" rx="8.8" fill="#1B1915"/><rect className="lamp" x="-11" y="-41.5" width="22" height="9" rx="4.5" fill="#CFC5AE"/>
       <rect x="-31" y="-8" width="11" height="19" rx="5.5" fill="#1B1915"/><rect x="20" y="-8" width="11" height="19" rx="5.5" fill="#1B1915"/>
       <circle r="26" fill="#FFC524"/><rect x="-20.5" y="-13" width="41" height="25" rx="12.5" fill="#1B1915"/><g fill="none" stroke="#FFFDF8" strokeWidth="3.6" strokeLinecap="round"><path d="M-14.5 2.5q5.5-9 11 0"/><path d="M3.5 2.5q5.5-9 11 0"/></g></g><g className="phone-up"><g transform="translate(139 45) rotate(9)"><rect x="-31" y="-55" width="62" height="110" rx="17" fill="#1B1915"/><rect x="-25" y="-49" width="50" height="98" rx="12" fill="#FFFFFF"/><rect x="-19" y="-39" width="38" height="48" rx="12" fill="#0E5966"/><path d="M-9-15 -2-8 10-22" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/><rect x="-19" y="17" width="38" height="9" rx="4.5" fill="#E4F0F0"/><rect x="-19" y="31" width="26" height="9" rx="4.5" fill="#E4F0F0"/></g><path d="M80 87 98 66 111 49" fill="none" stroke="#1B1915" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round"/><path d="M80 103 111 119 147 107" fill="none" stroke="#1B1915" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round"/><circle cx="111" cy="47" r="7.5" fill="#FFC524"/><circle cx="150" cy="103" r="7.5" fill="#FFC524"/></g></svg>
-              <div className="copy"><h3>Your customer sees what it did for them.</h3><p>Your logo, their results. Never your margin.</p></div>
+              <div className="copy"><h3>Your customer sees what it did for them.</h3><p>Your name, their results. Never your margin.</p></div>
               <div className="moment page">
                 <div className="m-page">
                   <div className="logo"><svg viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="15" fill="#0E5966"/><path d="M10 24q5.500-13 11 0t11 0" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round"/></svg>Brightline Voice</div>
@@ -191,7 +191,7 @@ export function Landing() {
               <li><b>Open source, MIT</b>Read it, fork it, ship it.</li>
               <li><b>Self-hosted</b>It runs on your server, on Postgres and Redis.</li>
               <li><b>Numbers, never conversations</b>It stores counts, durations, costs and outcome labels. No prompts, transcripts, recordings or message text.</li>
-              <li><b>A Go collector you run <span className="tag">Planned</span></b>A small program on your side that sends your numbers to Meter.</li>
+              <li><b>A Go collector you run</b>A small program on your side that sends your numbers to Meter, and keeps them on disk if Meter is away.</li>
               <li><b>Forecast model</b>The early warning above. It had to beat a plain if-statement to ship, and on held-out synthetic customers it did.</li>
             </ul>
           </div>

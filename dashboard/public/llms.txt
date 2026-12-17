@@ -8,7 +8,7 @@ Demo with made-up data: /demo/
 ## What it does
 
 - Shows who is losing you money: every customer's month, what they paid, what their calls cost, and what you kept. The worst one is on top.
-- Lets you fix it in one click, for example by moving a customer to another plan from their next month, with Undo.
+- Lets you fix it from the same screen, with Undo: one click for what only saves you money (re-reading a site weekly instead of nightly), and a question first for what your customer would feel (a new plan from their next month, a cheaper model, a cap).
 - Shows where every figure comes from: each cost opens into the calls behind it, and each call into its cost lines and the provider price used.
 - Checks your provider bill against what Meter counted for the month.
 - Caps: a limit per customer, in money or events. Past the first point your app sends new work to a cheaper model; past the second, to a person. Work already started always finishes.
@@ -40,6 +40,8 @@ After each call, your agent sends one event to Meter with the customer's API key
 - `units` is what you bill on (minutes, chats, runs). `cost_lines` say what the call used; Meter prices each line at the provider price in force on the event's date.
 - `outcome` is one of `booked`, `resolved`, `failed`, `none`. `trace_id` is optional, for finding the call in your own logs.
 - Any field Meter does not know is refused, so no free text can be stored.
+
+Or run the collector, a small Go program, next to your agent: your app posts the same event to it on localhost, with no key, and gets 202 at once. It keeps events on disk, sends them in batches, retries when Meter is away, and never blocks your agent.
 
 ## Asking before new work (the check)
 

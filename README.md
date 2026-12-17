@@ -1,6 +1,17 @@
 # Meter
 
-Know which customer is costing you money. Meter records what each customer of your AI agents used, what it cost you and what you charged, and prices it against their plan.
+Know which customer is costing you money.
+
+You sell an AI agent (a voice receptionist, a support chatbot, a coding
+agent) for a flat monthly price, and you pay for every call it takes. Meter
+records what each customer used, what it cost you and what they pay, and
+shows you who is losing you money, with what to do about them: move them to
+another plan, cap them, or ask your app to use a cheaper model. It warns you
+before a bad month happens, and gives each customer a page of what the agent
+did for them, without your costs.
+
+Meter is self-hosted and stores numbers only: counts, durations, costs and
+outcome labels. Never prompts, transcripts, recordings or message text.
 
 ## Quick start
 
@@ -28,9 +39,14 @@ The demo and the seeded backend tell the same story from one data set (`core/src
 
 Stop with `make down`. Use `make down.v` to also delete the data.
 
-## Move the meter
+Every host port can be moved with `WEB_PORT`, `API_PORT`, `DB_PORT`,
+`REDIS_PORT` and `STORAGE_PORT` (see [Self-hosting](#self-hosting)).
 
-One voice call of 4.5 minutes, with what it cost you in four lines:
+## Connect your agent
+
+After each call, chat or run, your agent sends Meter one event with the
+customer's key. Here is one voice call of 4.5 minutes, with what it cost you
+in four lines:
 
 ```sh
 curl -X POST http://localhost:5180/api/v1/usage -H 'x-api-key: local-demo-key' \
@@ -64,60 +80,16 @@ curl "http://localhost:5180/api/v1/admin/margins?month=$(date -u +%Y-%m)" -H 'x-
 
 An event needs `units`, `cost_lines` or both. Meter stores numbers and labels only: any field it does not know is refused with 422, so prompts, transcripts and message text have nowhere to go.
 
-## Try the API
+### Or through the collector
 
-```sh
-API=http://localhost:5180/api/v1
-KEY='x-api-key: local-demo-key'
-
-# close the period (admin); the customerId is in the summary
-curl -X POST $API/usage/billing/<CUSTOMER_ID> -H 'x-admin-key: local-admin-key'
-
-# invoices, line items and the CSV file
-curl $API/invoices -H "$KEY"
-curl $API/invoices/<INVOICE_ID> -H "$KEY"
-curl $API/invoices/<INVOICE_ID>/download -H "$KEY"
-```
-
-| Route | Key | Purpose |
-| --- | --- | --- |
-| `POST /usage` | customer | Record an event with its cost lines and outcome |
-| `GET /usage`, `GET /usage/summary` | customer | Events, and the open period with its price |
-| `POST /usage/reports`, `GET /usage/reports/:id`, `.../download` | customer | CSV, JSON or PDF usage report |
-| `GET /invoices`, `GET /invoices/:id`, `.../download` | customer | Invoices |
-| `POST /admin/customers`, `GET /admin/customers` | admin | Create a customer on one agent's plan (the key is shown once) and list them |
-| `POST /admin/agents`, `GET /admin/agents` | admin | The agents you sell, each with a kind |
-| `POST /admin/agents/:id/plans`, `GET ...` | admin | An agent's plans: monthly, pay as you go, or both |
-| `POST /admin/prices`, `GET /admin/prices` | admin | Provider prices from a date. Adding one never changes lines already costed |
-| `GET /admin/events/:id` | admin | One event: its cost total and the lines behind it |
-| `GET /admin/margins?month=YYYY-MM` | admin | Charged, setup cost, running cost and what you keep, per customer and per agent, with who is losing you money |
-| `GET /admin/needs?month=` | admin | Customers losing you money, biggest first, each with a plan of the same agent that would cover more |
-| `POST /admin/needs/dismissals`, `DELETE .../:id` | admin | Leave a customer out of Needs you for a month, and undo it |
-| `POST /admin/customers/:id/plan-change`, `GET`, `DELETE` | admin | Move a customer to another plan from their next period, see it, cancel it. The open period keeps its price |
-| `GET /admin/customers/:id/timeline?month=` | admin | A customer's month: what they pay, cost and leave you, and each event with its cost lines |
-| `GET /admin/feed?limit=` | admin | The latest events across every agent, with their cost |
-| `GET /admin/provider-bills/:month`, `PUT ...` | admin | Enter what your providers billed for a month and see how far Meter's cost total is from it |
-| `GET /admin/whoami` | admin | Check an admin key |
-| `POST /check` | customer | Before new work: `ok`, `go_cheap` or `hand_off`, with a reason. See [Caps](#caps-and-the-check) |
-| `GET /admin/caps`, `GET`/`PUT`/`DELETE /admin/customers/:id/cap` | admin | Every capped customer and where they stand; one customer's cap |
-| `GET`/`PUT /admin/levers`, `PATCH /admin/levers/:key` | admin | What your app lets Meter change, and switching one off |
-| `GET /admin/customers/:id/levers`, `POST .../levers/:key` | admin | A customer's levers, and pulling one: Meter asks your app, signed |
-| `DELETE /admin/lever-pulls/:id` | admin | Undo a pull: Meter asks your app to put the value back |
-| `GET`/`PUT /admin/settings` | admin | The webhook URL for changes of state, and your name on the buyer page |
-| `GET /admin/forecasts?asOf=` | admin | Customers the model expects to cost far more than they pay by month end. Predictions. See [The forecast](#the-forecast) |
-| `GET`/`PUT`/`DELETE /admin/customers/:id/watch` | admin | Tell me when a customer's cost this month passes an amount: a webhook, once a month |
-| `POST`/`GET`/`DELETE /admin/customers/:id/buyer-link`, `GET .../buyer-view` | admin | Make, replace, check or revoke a customer's link, and see their page |
-| `GET /buyer` | buyer link | The customer's own month, with the token in `x-buyer-token`. No cost, margin or provider |
-| `POST /usage/billing/:customerId` | admin | Close the period. A waiting plan change starts with the new period |
-| `DELETE /usage/:customerId` | admin | Delete the open period's events and their cost lines. Invoices, reports and their files stay |
-
-## Run the collector
-
-The collector is a small Go program that runs next to your agent. Your app
+Instead of calling Meter from your agent, you can run the collector: a
+small Go program that runs next to your agent. Your app
 posts each event to it on localhost and gets `202` at once; the collector
 keeps the event on disk and sends it on to Meter in batches. If Meter is
 slow or down, your agent never notices: the collector falls behind, then
 catches up.
+
+It needs Go 1.24 to build, or Docker for the image.
 
 ```sh
 make collector                  # static binaries in collector/dist: linux and darwin, amd64 and arm64
@@ -194,6 +166,7 @@ should send new work to a cheaper model; past the second, hand new work to a
 person. A point counts as reached when the month's total equals it.
 
 ```sh
+API=http://localhost:5180/api/v1
 # Doug: cheaper model from $160, a person from $200
 DOUG=<Doug's customer id, from GET /admin/customers>
 curl -X PUT $API/admin/customers/$DOUG/cap -H 'x-admin-key: local-admin-key' \
@@ -323,6 +296,21 @@ that was checked, so a name that changes its answer in between gets nowhere.
 To call your own app on a private network, name its host in
 `HOOK_PRIVATE_HOSTS`.
 
+## The buyer page
+
+Each customer can have a link to their own month: what the agent did for
+them, how much of their plan they used, and their bill, under your name. No
+login. Nothing about cost, margin, providers or prices reaches it: the
+server builds the page from a short list of allowed fields, and a test reads
+the raw JSON for any cost key. Setup work, such as re-reading their site, is
+yours and isn't shown.
+
+Make a link on the customer's page in the dashboard, or with
+`POST /admin/customers/:id/buyer-link`. The token is shown once; Meter keeps only
+its hash. It sits after `#` in the link (`/p/#<token>`), so it never reaches a
+server log. Replacing or revoking a link stops the old one at once. Set your
+name with `PUT /admin/settings {"brand_name":"..."}`.
+
 ## The forecast
 
 One question: *given this customer's costs so far this month, will the month
@@ -438,59 +426,26 @@ make ml.test   # the generator, the baselines, the split, the export
 `make ml` needs [uv](https://docs.astral.sh/uv/) and a laptop CPU, no GPU. It
 writes the same files every time.
 
-## The buyer page
+## Self-hosting
 
-Each customer can have a link to their own month: what the agent did for
-them, how much of their plan they used, and their bill, under your name. No
-login. Nothing about cost, margin, providers or prices reaches it: the
-server builds the page from a short list of allowed fields, and a test reads
-the raw JSON for any cost key. Setup work, such as re-reading their site, is
-yours and isn't shown.
-
-Make a link on the customer's page in the dashboard, or with
-`POST /admin/customers/:id/buyer-link`. The token is shown once; Meter keeps only
-its hash. It sits after `#` in the link (`/p/#<token>`), so it never reaches a
-server log. Replacing or revoking a link stops the old one at once. Set your
-name with `PUT /admin/settings {"brand_name":"..."}`.
-
-## Architecture
-
-```mermaid
-flowchart LR
-    C[Your app or the dashboard] -->|REST + API key| A[NestJS API]
-    A -->|events, totals, invoices| P[(Postgres)]
-    A -->|invoice and report jobs| R[(Redis / Bull)]
-    R -->|consume| W[Workers<br/>same Node process]
-    W -->|line items, status| P
-    W -->|invoice and report files| S[(S3-compatible storage<br/>SeaweedFS locally)]
-    A -->|authorised download| S
-```
-
-## Design decisions
-
-- **Ingest is idempotent in the database.** `event_id` is unique per customer through an index, so retries from the sender are safe even when they race. The event and its cost lines are written in one transaction. A replay returns 200 with `duplicate: true` and what was first recorded.
-- **No running total.** Totals are summed from events when read and when a period closes, so a busy customer's events never queue on one row lock.
-- **Past costs don't move.** A cost line stores the price it was costed at and that price's date. A price change adds a row with a new effective date.
-- **Agents are a dimension.** One install serves one founder; customers and plans belong to an agent. Customers created without an agent join the default agent.
-- **Closing a period is two steps.** One transaction snapshots the totals and the plan prices into a pending invoice and claims its events. A queue worker then writes the line items and the file. The worker is safe to repeat, retries on failure, and unissued invoices are queued again on boot.
-- **Periods are calendar months in UTC.** A period ends at the last millisecond of the month it starts in, and the next one starts right after it. A new customer's first period starts at signup.
-- **Money is computed with integers**, in `core/`, which the API and the dashboard share. Each invoice line is rounded half up to cents, and the total is the sum of the lines. Costs keep six decimals.
-- **Keys, not user ids.** The customer comes from the API key, never from the request. Keys are stored as SHA-256 hashes, which suits long random keys. Every route is protected unless marked public. Admin routes take a separate key from the environment.
-- **Plain S3 for files.** Only basic bucket and object calls are used. Objects stay private and downloads go through the API.
-
-## Deploying
-
-Copy `.env.example` to `.env` and set your values. In production the server refuses to start with the local admin key or with demo seeding on.
+Meter runs from the same `docker-compose.yml` on your own server: the
+dashboard, the API, Postgres, Redis and a local S3-compatible store. Copy
+`.env.example` to `.env` and set your values. In production the server refuses to start with the local admin key or with demo seeding on.
 
 | Variable | Purpose |
 | --- | --- |
 | `NODE_ENV=production` | Enables the key checks |
-| `ADMIN_API_KEY` | A long random value |
+| `ADMIN_API_KEY` | The dashboard's sign-in and the admin routes' key. A long random value |
 | `SEED_DEMO=false` | No demo customers |
 | `DATABASE_URL` | Your Postgres |
-| `ALLOWED_URLS` | Browser origins allowed to call the API |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_ID`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | Where invoice and report files go: any S3-compatible service (below) |
+| `SITE_URL` | Where people reach the dashboard, for the landing's canonical and link-preview tags |
 | `HOOK_SECRET` | Signs lever calls and webhooks; at least 24 characters |
-| `HOOK_PRIVATE_HOSTS` | Private hosts Meter may call, comma-separated, or `none` |
+| `HOOK_PRIVATE_HOSTS` | Private hosts Meter may call, comma-separated, or `none` (the default) |
+| `ALLOWED_URLS` | Browser origins allowed to call the API directly. The dashboard uses `/api` on its own origin |
+| `WEB_PORT`, `API_PORT`, `DB_PORT`, `REDIS_PORT`, `STORAGE_PORT` | Host ports, all bound to localhost: 3181, 5180, 5181, 5182, 5183 |
+
+The collector has its own variables, listed [above](#or-through-the-collector).
 
 ### Cloudflare R2 or another S3 service
 
@@ -505,6 +460,56 @@ S3_SECRET_KEY=<secret-access-key>
 ```
 
 The compose file still starts the local storage container. It goes unused when `S3_ENDPOINT` points elsewhere.
+
+## API reference
+
+Swagger UI is at `http://localhost:5180/docs`, and the OpenAPI document at
+`/docs-json`. Every route is under `/api/v1`.
+
+```sh
+API=http://localhost:5180/api/v1
+KEY='x-api-key: local-demo-key'
+
+# close the period (admin); the customerId is in the summary
+curl -X POST $API/usage/billing/<CUSTOMER_ID> -H 'x-admin-key: local-admin-key'
+
+# invoices, line items and the CSV file
+curl $API/invoices -H "$KEY"
+curl $API/invoices/<INVOICE_ID> -H "$KEY"
+curl $API/invoices/<INVOICE_ID>/download -H "$KEY"
+```
+
+| Route | Key | Purpose |
+| --- | --- | --- |
+| `POST /usage` | customer | Record an event with its cost lines and outcome |
+| `GET /usage`, `GET /usage/summary` | customer | Events, and the open period with its price |
+| `POST /usage/reports`, `GET /usage/reports/:id`, `.../download` | customer | CSV, JSON or PDF usage report |
+| `GET /invoices`, `GET /invoices/:id`, `.../download` | customer | Invoices |
+| `POST /admin/customers`, `GET /admin/customers` | admin | Create a customer on one agent's plan (the key is shown once) and list them |
+| `POST /admin/agents`, `GET /admin/agents` | admin | The agents you sell, each with a kind |
+| `POST /admin/agents/:id/plans`, `GET ...` | admin | An agent's plans: monthly, pay as you go, or both |
+| `POST /admin/prices`, `GET /admin/prices` | admin | Provider prices from a date. Adding one never changes lines already costed |
+| `GET /admin/events/:id` | admin | One event: its cost total and the lines behind it |
+| `GET /admin/margins?month=YYYY-MM` | admin | Charged, setup cost, running cost and what you keep, per customer and per agent, with who is losing you money |
+| `GET /admin/needs?month=` | admin | Customers losing you money, biggest first, each with a plan of the same agent that would cover more |
+| `POST /admin/needs/dismissals`, `DELETE .../:id` | admin | Leave a customer out of Needs you for a month, and undo it |
+| `POST /admin/customers/:id/plan-change`, `GET`, `DELETE` | admin | Move a customer to another plan from their next period, see it, cancel it. The open period keeps its price |
+| `GET /admin/customers/:id/timeline?month=` | admin | A customer's month: what they pay, cost and leave you, and each event with its cost lines |
+| `GET /admin/feed?limit=` | admin | The latest events across every agent, with their cost |
+| `GET /admin/provider-bills/:month`, `PUT ...` | admin | Enter what your providers billed for a month and see how far Meter's cost total is from it |
+| `GET /admin/whoami` | admin | Check an admin key |
+| `POST /check` | customer | Before new work: `ok`, `go_cheap` or `hand_off`, with a reason. See [Caps](#caps-and-the-check) |
+| `GET /admin/caps`, `GET`/`PUT`/`DELETE /admin/customers/:id/cap` | admin | Every capped customer and where they stand; one customer's cap |
+| `GET`/`PUT /admin/levers`, `PATCH /admin/levers/:key` | admin | What your app lets Meter change, and switching one off |
+| `GET /admin/customers/:id/levers`, `POST .../levers/:key` | admin | A customer's levers, and pulling one: Meter asks your app, signed |
+| `DELETE /admin/lever-pulls/:id` | admin | Undo a pull: Meter asks your app to put the value back |
+| `GET`/`PUT /admin/settings` | admin | The webhook URL for changes of state, and your name on the buyer page |
+| `GET /admin/forecasts?asOf=` | admin | Customers the model expects to cost far more than they pay by month end. Predictions. See [The forecast](#the-forecast) |
+| `GET`/`PUT`/`DELETE /admin/customers/:id/watch` | admin | Tell me when a customer's cost this month passes an amount: a webhook, once a month |
+| `POST`/`GET`/`DELETE /admin/customers/:id/buyer-link`, `GET .../buyer-view` | admin | Make, replace, check or revoke a customer's link, and see their page |
+| `GET /buyer` | buyer link | The customer's own month, with the token in `x-buyer-token`. No cost, margin or provider |
+| `POST /usage/billing/:customerId` | admin | Close the period. A waiting plan change starts with the new period |
+| `DELETE /usage/:customerId` | admin | Delete the open period's events and their cost lines. Invoices, reports and their files stay |
 
 ## Tests
 
@@ -531,6 +536,31 @@ private address until you name one. If the stack
 was seeded from an older demo data set than this checkout, the parity test
 says so and stops. The browser tests use the seeded demo: the calculator, a losing customer, an action and its Undo, a customer's timeline, and the phone layout; the demo with no server, offline, across a reload and through Reset; and the landing with JavaScript off. One API test checks that the demo in the browser and the seeded API give every demo customer the same margins. Caps and the check are tested with concurrent requests at the edge of a cap; signing against the published snippet, with tampered and replayed requests; refused URLs on 127.0.0.1, 10.x, 169.254.169.254 and names that resolve inside; and the buyer's raw JSON for any cost key. The forecast is tested at every layer: pytest for the generator (seeded), the baselines, the split (no customer on both sides) and the export; TypeScript against the Python scores; the API with a climbing customer and a steady one; and the card in the demo and the console, with Cap, its Undo and a phone. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    C[Your app or the dashboard] -->|REST + API key| A[NestJS API]
+    A -->|events, totals, invoices| P[(Postgres)]
+    A -->|invoice and report jobs| R[(Redis / Bull)]
+    R -->|consume| W[Workers<br/>same Node process]
+    W -->|line items, status| P
+    W -->|invoice and report files| S[(S3-compatible storage<br/>SeaweedFS locally)]
+    A -->|authorised download| S
+```
+
+## Design decisions
+
+- **Ingest is idempotent in the database.** `event_id` is unique per customer through an index, so retries from the sender are safe even when they race. The event and its cost lines are written in one transaction. A replay returns 200 with `duplicate: true` and what was first recorded.
+- **No running total.** Totals are summed from events when read and when a period closes, so a busy customer's events never queue on one row lock.
+- **Past costs don't move.** A cost line stores the price it was costed at and that price's date. A price change adds a row with a new effective date.
+- **Agents are a dimension.** One install serves one founder; customers and plans belong to an agent. Customers created without an agent join the default agent.
+- **Closing a period is two steps.** One transaction snapshots the totals and the plan prices into a pending invoice and claims its events. A queue worker then writes the line items and the file. The worker is safe to repeat, retries on failure, and unissued invoices are queued again on boot.
+- **Periods are calendar months in UTC.** A period ends at the last millisecond of the month it starts in, and the next one starts right after it. A new customer's first period starts at signup.
+- **Money is computed with integers**, in `core/`, which the API and the dashboard share. Each invoice line is rounded half up to cents, and the total is the sum of the lines. Costs keep six decimals.
+- **Keys, not user ids.** The customer comes from the API key, never from the request. Keys are stored as SHA-256 hashes, which suits long random keys. Every route is protected unless marked public. Admin routes take a separate key from the environment.
+- **Plain S3 for files.** Only basic bucket and object calls are used. Objects stay private and downloads go through the API.
+
 ## Current limits
 
 - Periods are closed by an admin call. There is no scheduler. An early close dates the invoice to the month end, and later usage goes to the next month's period. Every close bills the full base fee.
@@ -543,6 +573,8 @@ says so and stops. The browser tests use the seeded demo: the calculator, a losi
 - Caps count money or events over the calendar month. A cap on the messages within one chat isn't built.
 - The buyer page shows one month, the current one.
 - The forecast has only been trained and measured on synthetic customers, on flat plans.
+- One founder per install. The dashboard signs in with one admin key; there are no user accounts.
+- One collector sends for one customer key. Run one per customer, or call the API directly.
 
 ## Stack
 
@@ -550,4 +582,6 @@ NestJS, TypeScript, Drizzle ORM, PostgreSQL, Redis, Bull, SeaweedFS, Docker Comp
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The dashboard's typeface, Instrument Sans, is
+under the SIL Open Font License 1.1: see
+[dashboard/src/fonts/OFL.txt](dashboard/src/fonts/OFL.txt).
