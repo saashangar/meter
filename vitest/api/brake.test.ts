@@ -121,7 +121,9 @@ describe('parallel checks at the edge of a cap', () => {
     expect(new Set(sent.map((r) => r.status))).toEqual(new Set([201]));
     const { data } = await call('GET', `/admin/customers/${c.customerId}/timeline?month=${month}`, admin);
     const moves = data.changes.map((x: { from: string; to: string }) => `${x.from}>${x.to}`).sort();
-    // events can land in any order, but the path only goes up
+    // events can land in any order, but the path only goes up: spend never falls,
+    // so a move down would be a slow request writing back an older total
+    for (const m of moves) expect(['ok>go_cheap', 'ok>hand_off', 'go_cheap>hand_off']).toContain(m);
     expect(moves.filter((m: string) => m === 'ok>go_cheap' || m === 'ok>hand_off').length).toBe(1);
     expect(new Set(moves).size).toBe(moves.length);
     expect((await check(c.key)).data.decision).toBe('hand_off');

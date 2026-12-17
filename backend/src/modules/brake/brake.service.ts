@@ -118,10 +118,20 @@ export class BrakeService {
 
   /** Notices a change of state once, records it for the timeline and sends the webhook. */
   async evaluate(customerId: string) {
-    const { cap, spent, decision } = await this.now(customerId);
     // most customers have no cap and were never anything but ok: nothing to record
-    if (!cap && (await this.repo.decisionOf(customerId)) === 'ok') return null;
-    const change = await this.repo.moveTo(customerId, decision, spent);
+    if (
+      !(await this.repo.cap(customerId)) &&
+      (await this.repo.decisionOf(customerId)) === 'ok'
+    )
+      return null;
+    // where the customer stands is read under the lock, never before it
+    const change = await this.repo.moveTo(customerId, async (db) => {
+      const cap = await this.repo.cap(customerId, db);
+      const spent = cap
+        ? await this.repo.spent(customerId, cap.measure, new Date(), db)
+        : 0;
+      return { decision: capDecision(spent, cap), spent };
+    });
     if (change) {
       this.logger.log(
         `Customer ${customerId} moved ${change.from} → ${change.to}`,

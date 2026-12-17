@@ -20,6 +20,9 @@ export interface CapRow extends Cap {
   updatedAt: Date | null;
 }
 
+/** The connection, or the transaction a read must see the world from. */
+type Reader = Pick<DrizzleService['conn'], 'select'>;
+
 @Injectable()
 export class BrakeRepository {
   constructor(private readonly db: DrizzleService) {}
@@ -36,8 +39,11 @@ export class BrakeRepository {
     return row;
   }
 
-  async cap(customerId: string): Promise<CapRow | null> {
-    const [row] = await this.db.conn
+  async cap(
+    customerId: string,
+    db: Reader = this.db.conn,
+  ): Promise<CapRow | null> {
+    const [row] = await db
       .select()
       .from(customerCaps)
       .where(eq(customerCaps.customerId, customerId));
@@ -85,7 +91,12 @@ export class BrakeRepository {
   }
 
   /** This month's spend, as the cap measures it: dollars of cost, or events. */
-  async spent(customerId: string, measure: Cap['measure'], at = new Date()) {
+  async spent(
+    customerId: string,
+    measure: Cap['measure'],
+    at = new Date(),
+    db: Reader = this.db.conn,
+  ) {
     const { start, end } = monthRange(monthOf(at));
     const inMonth = and(
       eq(usageEvents.customerId, customerId),
@@ -93,13 +104,13 @@ export class BrakeRepository {
       lt(usageEvents.timestamp, end),
     );
     if (measure === 'events') {
-      const [row] = await this.db.conn
+      const [row] = await db
         .select({ n: sql<string>`count(*)` })
         .from(usageEvents)
         .where(inMonth);
       return Number(row.n);
     }
-    const [row] = await this.db.conn
+    const [row] = await db
       .select({ amount: sql<string>`coalesce(sum(${costLines.amount}), 0)` })
       .from(costLines)
       .innerJoin(usageEvents, eq(usageEvents.id, costLines.usageEventId))
@@ -136,10 +147,16 @@ export class BrakeRepository {
   }
 
   /**
-   * Records a change of state, once. Runs under a row lock so two events
-   * arriving together cannot both report the same change.
+   * Records a change of state, once. Takes the customer's row lock first,
+   * then asks `decide` where they stand, reading inside the lock. Whoever
+   * holds the lock sees every event committed before it, so the recorded
+   * state only follows the month's real spend: a slower request can never
+   * write back an answer computed from an older, smaller total.
    */
-  async moveTo(customerId: string, decision: Decision, spent: number) {
+  async moveTo(
+    customerId: string,
+    decide: (db: Reader) => Promise<{ decision: Decision; spent: number }>,
+  ) {
     return this.db.conn.transaction(async (tx) => {
       await tx
         .insert(customerDecisions)
@@ -150,6 +167,7 @@ export class BrakeRepository {
         .from(customerDecisions)
         .where(eq(customerDecisions.customerId, customerId))
         .for('update');
+      const { decision, spent } = await decide(tx);
       if (current.decision === decision) return null;
       await tx
         .update(customerDecisions)
