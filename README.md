@@ -58,7 +58,7 @@ curl -X POST http://localhost:5180/api/v1/usage -H 'x-api-key: local-demo-key' \
     ]}'
 ```
 
-The reply carries one total, `cost.total: 0.52065`, and the four lines behind it, each with the unit price it used and the date that price took effect. Send the same `event_id` again and the reply says `duplicate: true`: nothing is counted twice, cost lines included.
+The reply carries one total, `cost.total: 0.65565`, and the four lines behind it, each with the unit price it used and the date that price took effect. Send the same `event_id` again and the reply says `duplicate: true`: nothing is counted twice, cost lines included.
 
 ```sh
 # what each customer and agent was charged, cost and left you this month
@@ -93,9 +93,10 @@ It needs Go 1.24 to build, or Docker for the image.
 
 ```sh
 make collector                  # static binaries in collector/dist: linux and darwin, amd64 and arm64
-cp collector/.env.example collector/.env   # then set METER_URL and METER_API_KEY
-set -a; . collector/.env; set +a
-./collector/dist/collector-linux-amd64
+cd collector
+cp .env.example .env            # then set METER_URL and METER_API_KEY
+set -a; . ./.env; set +a
+./dist/collector-linux-amd64    # the queue goes in ./data
 ```
 
 Or in the stack: `docker compose --profile collector up -d`, on port 5185.
@@ -239,6 +240,10 @@ curl -X PUT $API/admin/levers -H 'x-admin-key: local-admin-key' \
     {"key":"reread", "url":"https://your-app.example/meter/levers"},
     {"key":"pause",  "url":"https://your-app.example/meter/levers"}]}'
 ```
+
+Put your app's real address there. Meter resolves the name when you declare
+it and refuses one that doesn't resolve or that resolves to a private address
+(see [below](#urls-meter-wont-call)), so the placeholder above gets a 422.
 
 | lever | values | in the dashboard |
 | --- | --- | --- |
@@ -460,6 +465,22 @@ S3_SECRET_KEY=<secret-access-key>
 ```
 
 The compose file still starts the local storage container. It goes unused when `S3_ENDPOINT` points elsewhere.
+
+### Building from source
+
+The compose file builds everything. To build and test outside Docker you need
+Node 22 and pnpm 10:
+
+```sh
+pnpm install --frozen-lockfile
+cp backend/.env.example backend/.env
+cp dashboard/.env.example dashboard/.env   # the build needs SITE_URL
+pnpm build
+pnpm test
+```
+
+Every setting is required: a missing one stops the build or the server with
+its name, rather than taking a default.
 
 ## API reference
 
