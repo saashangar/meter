@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { and, asc, desc, eq, gte, lt, sql } from 'drizzle-orm';
-import { fromMicros, margin, monthRange, price, toMicros } from 'meter-core';
+import { monthMargins, monthRange, type MarginPerson } from 'meter-core';
 import { DrizzleService } from '../drizzle/drizzle.service';
 import {
   agents,
@@ -15,7 +15,6 @@ import {
   usageEvents,
 } from '../drizzle/schema';
 import { CreatePriceDto } from '../usage/dto/views.dto';
-import { Plan } from '../usage/pricing';
 import { costedEventView } from '../usage/views';
 
 type PriceRow = typeof prices.$inferSelect;
@@ -134,82 +133,26 @@ export class CostRepository {
       .where(inMonth)
       .groupBy(usageEvents.customerId);
 
-    const usageOf = new Map(usage.map((u) => [u.customerId, u]));
-    const costOf = new Map(costs.map((c) => [c.customerId, c]));
-
-    // a customer counts in a month they existed in or sent events for
-    const inScope = people.filter(
-      (p) =>
-        !p.createdAt ||
-        p.createdAt < end ||
-        usageOf.has(p.customerId) ||
-        costOf.has(p.customerId),
-    );
-    const rows = inScope.map((p) => {
-      const used = usageOf.get(p.customerId) ?? { units: '0', tokens: '0' };
-      const cost = costOf.get(p.customerId) ?? { setup: '0', running: '0' };
-      const charged = price(p.plan as unknown as Plan, used).totalAmount;
-      const m = margin({ charged, setup: cost.setup, running: cost.running });
-      return {
-        customerId: p.customerId,
-        customerName: p.customerName,
-        agentId: p.agentId,
-        agentName: p.agentName,
-        plan: p.plan.tier,
-        charged: m.charged,
-        setupCost: Number(cost.setup),
-        runningCost: Number(cost.running),
-        cost: m.cost,
-        keep: m.keep,
-        losing: m.losing,
-        loss: m.loss,
-        setupPaidBack: m.setupPaidBack,
-      };
-    });
-
     const allAgents = await this.db.conn
       .select()
       .from(agents)
       .orderBy(asc(agents.name));
-    const agentRows = allAgents.map((agent) => {
-      const mine = rows.filter((r) => r.agentId === agent.id);
-      const sum = (pick: (r: (typeof rows)[number]) => number) =>
-        fromMicros(
-          mine.reduce((total, r) => total + toMicros(pick(r)), BigInt(0)),
-        );
-      const setupCost = sum((r) => r.setupCost);
-      const runningCost = sum((r) => r.runningCost);
-      const m = margin({
-        charged: sum((r) => r.charged),
-        setup: setupCost,
-        running: runningCost,
-      });
-      return {
-        agentId: agent.id,
-        agentName: agent.name,
-        kind: agent.kind,
-        customers: mine.length,
-        charged: m.charged,
-        setupCost,
-        runningCost,
-        cost: m.cost,
-        keep: m.keep,
-        losing: m.losing,
-        loss: m.loss,
-        setupPaidBack: m.setupPaidBack,
-      };
+
+    // the same function the in-browser demo runs
+    return monthMargins({
+      month,
+      end,
+      people: people.map((p) => ({
+        ...p,
+        plan: p.plan as unknown as MarginPerson['plan'],
+      })),
+      usage: new Map(usage.map((u) => [u.customerId, u])),
+      costs: new Map(costs.map((c) => [c.customerId, c])),
+      agents: allAgents.map((a) => ({
+        agentId: a.id,
+        agentName: a.name,
+        kind: a.kind,
+      })),
     });
-
-    const losing = rows
-      .filter((r) => r.losing)
-      .sort((a, b) => b.loss - a.loss)
-      .map((r) => ({
-        customerId: r.customerId,
-        customerName: r.customerName,
-        agentName: r.agentName,
-        loss: r.loss,
-      }));
-
-    return { month, customers: rows, agents: agentRows, losing };
   }
 }

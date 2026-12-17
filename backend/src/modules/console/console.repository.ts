@@ -8,7 +8,7 @@ import {
   fromCents,
   margin,
   monthRange,
-  price,
+  suggestPlan,
   toCents,
   toMicros,
   fromMicros,
@@ -108,18 +108,12 @@ export class ConsoleRepository {
     const needs = losing.map((row) => {
       const person = people.find((p) => p.id === row.customerId)!;
       const used = usage.get(row.customerId) ?? { units: '0', tokens: '0' };
-      const options = plans
-        .filter((p) => p.agentId === row.agentId && p.id !== person.planId)
-        .map((p) => ({
-          plan: p,
-          charged: price(p as unknown as Plan, used).totalAmount,
-        }))
-        .filter((o) => o.charged > row.charged)
-        .sort((a, b) => a.charged - b.charged);
-      // the cheapest plan that covers the cost, else the one that covers most
-      const pick =
-        options.find((o) => o.charged >= row.cost) ??
-        options[options.length - 1];
+      const pick = suggestPlan(
+        { planId: person.planId, charged: row.charged, cost: row.cost },
+        plans.filter((p) => p.agentId === row.agentId) as unknown as (Plan &
+          PlanRow)[],
+        used,
+      );
       return {
         ...row,
         agentKind: person.kind,
