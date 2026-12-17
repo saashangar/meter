@@ -83,9 +83,9 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-local-access-key}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-local-secret-key}
       HOOK_SECRET: ${HOOK_SECRET:-local-hook-secret}
-      # private hosts Meter may call: your app on this machine, and the test
-      # receiver below; `none` to allow no private host
-      HOOK_PRIVATE_HOSTS: ${HOOK_PRIVATE_HOSTS:-host.docker.internal,receiver}
+      # private hosts Meter may call, comma-separated: opt in, for your app on
+      # this machine (host.docker.internal) or the test receiver (`make test`)
+      HOOK_PRIVATE_HOSTS: ${HOOK_PRIVATE_HOSTS:-none}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -119,6 +119,31 @@ services:
       api:
         condition: service_healthy
 
+  # The collector, next to your agent: your app posts events to it and gets
+  # 202 at once; it sends them on to the api. Only with
+  # `docker compose --profile collector up`. The key is the demo customer's.
+  collector:
+    <<: *defaults
+    build: ./collector
+    profiles: ["collector"]
+    environment:
+      METER_URL: http://api:5180/api/v1
+      METER_API_KEY: ${COLLECTOR_API_KEY:-local-demo-key}
+      COLLECTOR_LISTEN: 0.0.0.0:8787
+      COLLECTOR_DATA_DIR: /data
+      COLLECTOR_QUEUE_MAX: ${COLLECTOR_QUEUE_MAX:-1000000}
+      COLLECTOR_BATCH_SIZE: ${COLLECTOR_BATCH_SIZE:-100}
+      COLLECTOR_BATCH_AGE: ${COLLECTOR_BATCH_AGE:-2s}
+      COLLECTOR_RETRY_MIN: ${COLLECTOR_RETRY_MIN:-500ms}
+      COLLECTOR_RETRY_MAX: ${COLLECTOR_RETRY_MAX:-1m}
+    volumes:
+      - collector_data:/data
+    ports:
+      - "127.0.0.1:${COLLECTOR_PORT:-5185}:8787"
+    depends_on:
+      api:
+        condition: service_healthy
+
   # A stand-in for your app, for `pnpm test:api`: it records what Meter sends.
   # Only with `docker compose --profile test up`.
   receiver:
@@ -139,3 +164,4 @@ volumes:
   pg_data:
   redis_data:
   storage_data:
+  collector_data:

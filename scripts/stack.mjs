@@ -10,11 +10,12 @@
 // lever tests TEST_RECEIVER_URL, TEST_HOOK_BASE and TEST_HOOK_SECRET.
 //
 // Those tests need the receiver, a stand-in for the founder's app
-// (vitest/receiver/receiver.mjs): `docker compose --profile test up -d`.
+// (vitest/receiver/receiver.mjs), and an API that trusts it: `make up.test`.
 // TEST_RECEIVER_URL is where the tests read it, TEST_HOOK_BASE where the API
 // calls it (a host the API lists in HOOK_PRIVATE_HOSTS), and
 // TEST_HOOK_SECRET is the API's HOOK_SECRET.
 import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -63,13 +64,21 @@ if (!env.TEST_API_URL) {
     env.TEST_HOOK_SECRET ??= 'local-hook-secret';
   }
   env.API_DOCS_URL ??= `http://127.0.0.1:${api}/docs-json`;
+  // the collector test stops and starts this stack's api
+  env.TEST_STACK ??= project;
   console.log(
     `stack ${project}: api ${env.TEST_API_URL}${web ? `, web ${env.TEST_WEB_URL}` : ''}${db ? `, db :${db}` : ''}` +
-      (receiver ? `, receiver :${receiver}` : ', no receiver (docker compose --profile test up -d)'),
+      (receiver ? `, receiver :${receiver}` : ', no receiver (make up.test)'),
   );
 } else {
   console.log(`stack from env: api ${env.TEST_API_URL}${env.TEST_WEB_URL ? `, web ${env.TEST_WEB_URL}` : ''}`);
 }
+
+// the collector binary for this machine, from `make collector`
+const goos = { linux: 'linux', darwin: 'darwin' }[process.platform];
+const goarch = { x64: 'amd64', arm64: 'arm64' }[process.arch];
+const bin = resolve(here, 'collector/dist', `collector-${goos}-${goarch}`);
+if (goos && goarch && existsSync(bin)) env.COLLECTOR_BIN ??= bin;
 
 const run = spawnSync(command[0], command.slice(1), { cwd: here, env, stdio: 'inherit', shell: false });
 process.exit(run.status ?? 1);

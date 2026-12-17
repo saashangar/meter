@@ -59,7 +59,8 @@ test("search opens a customer's timeline with cost lines", async ({ page }) => {
   await page.getByRole('combobox', { name: 'Find a customer' }).press('Enter');
   await expect(page.getByRole('heading', { name: "Doug's Dental", exact: true })).toBeVisible();
   await expect(page.locator('.cust-sum')).toContainText('Pays');
-  const first = page.locator('.call-row').first();
+  // the latest event that has cost lines (an app may send events without)
+  const first = page.locator('.call', { has: page.locator('.more li') }).first().locator('.call-row');
   await first.click();
   const lines = page.locator('.call .more:visible li');
   await expect(lines.first()).toBeVisible();

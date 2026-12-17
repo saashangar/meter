@@ -109,6 +109,81 @@ curl $API/invoices/<INVOICE_ID>/download -H "$KEY"
 | `POST /usage/billing/:customerId` | admin | Close the period. A waiting plan change starts with the new period |
 | `DELETE /usage/:customerId` | admin | Delete the open period's events and their cost lines. Invoices, reports and their files stay |
 
+## Run the collector
+
+The collector is a small Go program that runs next to your agent. Your app
+posts each event to it on localhost and gets `202` at once; the collector
+keeps the event on disk and sends it on to Meter in batches. If Meter is
+slow or down, your agent never notices: the collector falls behind, then
+catches up.
+
+```sh
+make collector                  # static binaries in collector/dist: linux and darwin, amd64 and arm64
+cp collector/.env.example collector/.env   # then set METER_URL and METER_API_KEY
+set -a; . collector/.env; set +a
+./collector/dist/collector-linux-amd64
+```
+
+Or in the stack: `docker compose --profile collector up -d`, on port 5185.
+
+Your app sends the same event it would send to `POST /api/v1/usage`, with no key:
+
+```sh
+curl -X POST http://127.0.0.1:8787/events -H 'content-type: application/json' \
+  -d '{"event_id":"call-8f2c","eventType":"COMPUTE","units":4.2,"outcome":"booked",
+       "duration_ms":252000,"cost_lines":[{"item":"telephony","units":4.2}]}'
+# 202 {"queued":true}
+```
+
+| variable | what |
+| --- | --- |
+| `METER_URL` | Meter's API, ending in `/api/v1` |
+| `METER_API_KEY` | the customer's key. Never logged |
+| `COLLECTOR_LISTEN` | where your app posts, such as `127.0.0.1:8787`. Keep it local: the intake has no key of its own |
+| `COLLECTOR_DATA_DIR` | the queue on disk, and the dead letter |
+| `COLLECTOR_QUEUE_MAX` | how many events may wait. Past it the oldest are dropped, counted and logged; your app is never refused |
+| `COLLECTOR_BATCH_SIZE`, `COLLECTOR_BATCH_AGE` | send when this many wait, or when the oldest has waited this long |
+| `COLLECTOR_RETRY_MIN`, `COLLECTOR_RETRY_MAX` | backoff while Meter is away: doubling, with jitter |
+
+Every one is required; a missing or malformed value stops it before it
+starts, with each problem named.
+
+- **Nothing lost on a crash.** Each event is written to the queue file before
+  the `202`. A kill, even `kill -9`, loses nothing; the file is synced to the
+  disk every second, against a power cut. A record half-written by a crash is
+  cut off on the next start.
+- **Nothing counted twice.** Every event keeps its `event_id`, and Meter counts
+  an `event_id` once. So after any doubt (a crash mid-batch, a timeout) the
+  collector simply sends again.
+- **Retries.** A network error, a timeout, a 5xx, 408 or 429 means Meter is
+  away or busy: the batch waits and goes again. Any other 4xx is Meter's
+  answer, and sending again won't change it: the event goes to
+  `dead-letter.jsonl` in the data folder with the status and the reason, and
+  is not retried. Fix the cause, then send them again:
+  `jq -c .event dead-letter.jsonl | while read e; do curl -s -X POST localhost:8787/events -d "$e"; done`.
+- **Shutdown.** On SIGTERM it stops taking events, sends what is queued for
+  up to 10 seconds, and leaves the rest on disk for the next start.
+- **`GET /healthz`** answers `ok`. **`GET /stats`** says how many events are
+  queued, received, sent, resent and already counted (`duplicates`), dropped
+  and dead-lettered, with the last error.
+
+`make bench` posts events to the collector over loopback, with the queue on
+disk and the sender draining it to a stand-in for Meter. On a 12-thread
+desktop (i5-11500), it printed:
+
+```
+BenchmarkIntake/callers=1-12       50000   195475 ns/op    5116 events/s    126.0 p50-µs    617.0 p95-µs    1367 p99-µs
+BenchmarkIntake/callers=8xCPU-12   50000    30533 ns/op   32751 events/s    1791 p50-µs     8901 p95-µs    13410 p99-µs
+```
+
+One caller sees a p95 of about 0.6 ms. With 96 callers at once the
+collector takes about 33,000 events a second, and each waits longer for its
+turn at the queue file (p95 about 9 ms). Your numbers depend on your disk.
+
+`pnpm test:collector` runs it against a real stack: 1,000 events while the
+API is killed and brought back, then `kill -9` of the collector mid-flush,
+and every event is counted once. It needs `make collector` first.
+
 ## Caps and the check
 
 A cap is a limit per customer, in money (what they cost you) or events,
@@ -327,7 +402,10 @@ TEST_API_URL=http://127.0.0.1:5180/api/v1 pnpm test:api   # not compose: give th
 ```
 
 The lever and webhook tests need the receiver, a stand-in for your app that
-records what Meter sends: `docker compose --profile test up -d`. If the stack
+records what Meter sends, and an API that trusts it: `make up.test`, which runs
+`HOOK_PRIVATE_HOSTS=receiver docker compose --profile test up --build -d --wait`.
+Out of the box `HOOK_PRIVATE_HOSTS` is `none`: a self-hosted Meter calls no
+private address until you name one. If the stack
 was seeded from an older demo data set than this checkout, the parity test
 says so and stops. The browser tests use the seeded demo: the calculator, a losing customer, an action and its Undo, a customer's timeline, and the phone layout; the demo with no server, offline, across a reload and through Reset; and the landing with JavaScript off. One API test checks that the demo in the browser and the seeded API give every demo customer the same margins. Caps and the check are tested with concurrent requests at the edge of a cap; signing against the published snippet, with tampered and replayed requests; refused URLs on 127.0.0.1, 10.x, 169.254.169.254 and names that resolve inside; and the buyer's raw JSON for any cost key. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
 
@@ -345,7 +423,7 @@ says so and stops. The browser tests use the seeded demo: the calculator, a losi
 
 ## Stack
 
-NestJS, TypeScript, Drizzle ORM, PostgreSQL, Redis, Bull, SeaweedFS, Docker Compose.
+NestJS, TypeScript, Drizzle ORM, PostgreSQL, Redis, Bull, SeaweedFS, Docker Compose. The collector is Go, standard library only.
 
 ## License
 

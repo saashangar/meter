@@ -14,6 +14,7 @@ first change.
 | `vitest/` | API tests against a running backend and its Postgres. `vitest/receiver/` is a stand-in for the founder's app that the lever and webhook tests call. | `@eg/meter-vitest` |
 | `examples/` | Code a founder copies into their app, such as verifying Meter's signature. Tested. | |
 | `playwright/` | Browser tests against a running dashboard. | `@eg/meter-playwright` |
+| `collector/` | Go, standard library only: runs next to the founder's agent, queues events on disk and sends them to the API's ingest. Its own `go.mod`; not a pnpm package. | |
 
 This folder is its own pnpm workspace: run every command from here. The backend
 links `core` as `meter-core` (`link:../core`); the dashboard reads `core/src`
@@ -35,10 +36,13 @@ from their `.env.example`), not in code.
 
 ```sh
 pnpm install
-docker compose --profile test up --build -d --wait   # the whole stack, seeded, with the test receiver
+make up.test                          # the whole stack, seeded, with the test receiver
 pnpm test                             # core and backend unit tests
 pnpm test:api                         # API tests against the running stack
 pnpm test:e2e                         # browser tests against the running stack's web
+make collector.test                   # the collector's Go tests, with -race
+make collector && pnpm test:collector # the collector against the stack: it kills the api and itself
+make bench                            # the collector's intake rate and latency
 ```
 
 `test:api`, `test:e2e`, `gen` and `shots` go through `scripts/stack.mjs`, which

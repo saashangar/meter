@@ -16,6 +16,7 @@
     "test:api": "node scripts/stack.mjs sh -c 'pnpm --filter @eg/meter-backend test:api && pnpm --filter @eg/meter-vitest test'",
     "shots": "node scripts/stack.mjs pnpm --filter @eg/meter-playwright shots",
     "test:e2e": "node scripts/stack.mjs pnpm --filter @eg/meter-playwright test",
-    "stack": "node scripts/stack.mjs true"
+    "stack": "node scripts/stack.mjs true",
+    "test:collector": "node scripts/stack.mjs pnpm --filter @eg/meter-vitest exec vitest run --config vitest.collector.config.ts"
   }
 }
