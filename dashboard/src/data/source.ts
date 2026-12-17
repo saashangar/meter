@@ -10,6 +10,15 @@ import type {
   TimelineView,
 } from '../api/generated/models';
 
+export interface DemoControls {
+  /** A new customer makes their first call. Null once everyone has walked in. */
+  arrive(): Promise<FeedItemView | null>;
+  /** Whether someone has walked in since the last reset */
+  arrived(): boolean;
+  /** Back to the seeded demo */
+  reset(): void;
+}
+
 /**
  * Everything the screens read and do, behind one interface. `api` talks to a
  * Meter backend; `browser` keeps a seeded store in this browser for a demo
@@ -17,6 +26,8 @@ import type {
  */
 export interface MeterSource {
   readonly kind: 'api' | 'browser';
+  /** Only the in-browser demo has these */
+  readonly demo?: DemoControls;
   /** Resolves when the key is right, rejects with a 401 ApiError when not. */
   signIn(adminKey: string): Promise<void>;
   margins(month: string): Promise<MarginsView>;

@@ -12,6 +12,7 @@ import { DialogHead, useOverlay } from '../ui/overlay';
 const POLL_MS = 8000;
 // the biggest losses first; the rest wait behind one button
 const SHOWN = 5;
+const ARRIVAL_MS = 6500;
 const cents = (d: number) => Math.round(d * 100);
 
 export function Center() {
@@ -43,6 +44,21 @@ export function Center() {
     const t = setInterval(() => !document.hidden && load(), POLL_MS);
     return () => clearInterval(t);
   }, [load]);
+
+  // the demo: a new customer walks in a few seconds after you arrive
+  useEffect(() => {
+    const demo = source.demo;
+    if (!demo || demo.arrived()) return;
+    const t = setTimeout(async () => {
+      const first = await demo.arrive();
+      if (!first) return;
+      await load();
+      overlay.toast(`${first.customerName} just made their first call`);
+    }, ARRIVAL_MS);
+    return () => clearTimeout(t);
+    // once per visit to the command center
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source]);
 
   // one click, then fold into a line with Undo; the server holds the state
   const act = async (id: string, run: () => Promise<unknown>, done: string, undo = false) => {

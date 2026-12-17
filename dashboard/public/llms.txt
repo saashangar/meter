@@ -1,0 +1,57 @@
+# Meter
+
+> Meter tells a founder who sells an AI agent for a flat price which customer is costing them money. It shows what each customer earns you, what they cost you, and what to do about the ones losing you money. Open source (MIT), self-hosted.
+
+Source: https://github.com/saashangar/meter
+Demo with made-up data: /demo/
+
+## What it does
+
+- Shows who is losing you money: every customer's month, what they paid, what their calls cost, and what you kept. The worst one is on top.
+- Lets you fix it in one click, for example by moving a customer to another plan from their next month, with Undo.
+- Shows where every figure comes from: each cost opens into the calls behind it, and each call into its cost lines and the provider price used.
+- Checks your provider bill against what Meter counted for the month.
+- Planned: an early warning before a bad month, and a page your customer can see with what the agent did for them.
+
+## Sending usage (the ingest contract)
+
+After each call, your agent sends one event to Meter with the customer's API key:
+
+    curl -X POST https://<your-meter-host>/api/v1/usage \
+      -H 'x-api-key: <customer-api-key>' \
+      -H 'content-type: application/json' \
+      -d '{
+        "event_id": "call-8f2c",
+        "eventType": "COMPUTE",
+        "units": 4.2,
+        "outcome": "booked",
+        "timestamp": "2026-12-14T09:12:00Z",
+        "duration_ms": 252000,
+        "cost_lines": [
+          { "item": "telephony", "units": 4.2 },
+          { "item": "voice_model", "units": 4.2 }
+        ]
+      }'
+
+- `event_id` is yours and unique per customer: sending the same event twice counts it once.
+- `units` is what you bill on (minutes, chats, runs). `cost_lines` say what the call used; Meter prices each line at the provider price in force on the event's date.
+- `outcome` is one of `booked`, `resolved`, `failed`, `none`. `trace_id` is optional, for finding the call in your own logs.
+- Any field Meter does not know is refused, so no free text can be stored.
+
+## Rules
+
+1. Numbers only. Meter stores counts, durations, costs and outcome labels. Never prompts, transcripts, recordings or message text.
+2. A cap never cuts a live session. A customer who reaches a limit finishes the call they are on.
+3. The buyer never sees cost or margin. Anything your customer can read is stripped of cost, margin and providers.
+4. Every cost figure says which price it used and the date of that price.
+5. Every headline number opens into the rows behind it.
+6. Meter does not train models and does not route them. It only counts what your agent tells it.
+7. Past numbers don't move. A price change adds a new dated price; costs already counted keep the price they were counted at.
+
+## Self-hosting
+
+Needs Docker. From the repository's `apps/meter` folder:
+
+    docker compose up --build -d --wait
+
+The dashboard is on port 3181 and the API on 5180, both on localhost. For a real install, copy `.env.example` to `.env` and set your own admin key, database and storage. It runs on Postgres and Redis.

@@ -21,7 +21,7 @@ const COMING: [IconName, string][] = [
   ['eye', 'Buyer page'],
 ];
 
-export function Top({ here, signedIn }: { here: string; signedIn: boolean }) {
+export function Top({ here, signedIn, demo }: { here: string; signedIn: boolean; demo: boolean }) {
   const calc = here === 'calc';
   return (
     <header className="top" id="top">
@@ -40,7 +40,7 @@ export function Top({ here, signedIn }: { here: string; signedIn: boolean }) {
       ) : (
         <>
           <Search />
-          <Menu here={here} />
+          <Menu here={here} demo={demo} />
         </>
       )}
     </header>
@@ -115,7 +115,7 @@ function Search() {
   );
 }
 
-function Menu({ here }: { here: string }) {
+function Menu({ here, demo }: { here: string; demo: boolean }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -151,14 +151,18 @@ function Menu({ here }: { here: string }) {
           </button>
         ))}
         <p />
-        <button
-          onClick={() => {
-            session.signOut();
-            to('signin');
-          }}
-        >
-          <Icon name="out" />Sign out
-        </button>
+        {demo ? (
+          <a className="menu-link" href="/"><Icon name="back" />About Meter</a>
+        ) : (
+          <button
+            onClick={() => {
+              session.signOut();
+              to('signin');
+            }}
+          >
+            <Icon name="out" />Sign out
+          </button>
+        )}
       </div>
     </div>
   );
