@@ -7,8 +7,8 @@ on:
     branches: [main]
 
 jobs:
-  test:
-    name: Unit tests, then API and browser tests on the compose stack
+  stack:
+    name: Unit tests, then API, browser and collector tests on the compose stack
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,17 +17,46 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
       - run: pnpm install --frozen-lockfile
-      - name: Unit tests (core math, plan pricing, periods)
+      - name: Unit tests (core math, plan pricing, periods, forecast parity)
         run: pnpm test
-      - name: Start web, api, Postgres, Redis and storage
-        run: docker compose up --build -d --wait
+      # the same stack a contributor starts: seeded, with the test receiver the
+      # lever and webhook tests call, and an API that trusts it
+      - name: Start the stack with the test receiver
+        run: make up.test
       - name: API tests against the running backend
         run: pnpm test:api
       - name: Browser tests
         run: |
           pnpm --filter @eg/meter-playwright exec playwright install --with-deps chromium
           pnpm test:e2e
+      - name: Collector against the stack (kills the api and itself mid-flight)
+        run: |
+          make collector
+          pnpm test:collector
       - name: Stack logs
         if: failure()
-        run: docker compose logs
+        run: docker compose --profile test logs
+
+  collector:
+    name: Collector unit tests, with the race detector
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - run: make collector.test
+
+  ml:
+    name: Forecast tests (Python, CPU only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: make ml.test
