@@ -45,4 +45,12 @@ collector.test:
 bench:
 	cd collector && $(GO) test -run '^$$' -bench Intake -benchtime 50000x .
 
-.PHONY: up up.test down down.v ps logs test collector collector.test bench
+# the forecast: synthetic data, the baselines, the model, the evaluation; CPU only.
+# Writes core/src/forecast-model.json, ml/out/metrics.json and docs/forecast-eval.png.
+ml:
+	cd ml && uv sync --frozen && uv run python -m meter_ml.train
+
+ml.test:
+	cd ml && uv sync --frozen && uv run pytest -q
+
+.PHONY: up up.test down down.v ps logs test collector collector.test bench ml ml.test
