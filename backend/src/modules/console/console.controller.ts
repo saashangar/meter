@@ -32,6 +32,7 @@ import {
   TimelineView,
   WhoAmIView,
 } from './console.dto';
+import { SettingsRepository } from '../hooks/hooks.module';
 import { ConsoleRepository } from './console.repository';
 
 const MONTH_PARAM = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -41,15 +42,19 @@ const MONTH_PARAM = /^\d{4}-(0[1-9]|1[0-2])$/;
 @AdminOnly()
 @Controller('v1/admin')
 export class ConsoleController {
-  constructor(private readonly console: ConsoleRepository) {}
+  constructor(
+    private readonly console: ConsoleRepository,
+    private readonly settings: SettingsRepository,
+  ) {}
 
   @Get('whoami')
   @ApiOperation({
     summary: 'Check an admin key: 200 when it is right, 401 when not',
   })
   @ApiOkResponse({ type: WhoAmIView })
-  whoami(): WhoAmIView {
-    return { admin: true };
+  async whoami(): Promise<WhoAmIView> {
+    const demoFixture = await this.settings.get('demo_fixture');
+    return { admin: true, ...(demoFixture ? { demoFixture } : {}) };
   }
 
   @Get('feed')

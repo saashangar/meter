@@ -265,3 +265,20 @@ export function arrivalEvent(customer: DemoCustomer, now: Date): DemoEvent {
   });
   return { ...event, event_id: `demo-arrival-${customer.slug}-${now.getTime()}`, timestamp: now.toISOString() };
 }
+
+/** The founder's brand on the demo's buyer pages. */
+export const DEMO_BRAND = 'Brightline Voice';
+
+/** Bump when the way events are generated changes; the data below is fingerprinted on its own. */
+const GENERATOR = 1;
+
+/**
+ * A fingerprint of the demo data set. The seed records it, so a test can
+ * tell a stack seeded from older demo data from a wrong number.
+ */
+export const DEMO_FIXTURE_VERSION = (() => {
+  const text = JSON.stringify([GENERATOR, DEMO_AGENTS, DEMO_PRICES, DEMO_CUSTOMERS, MONTHS]);
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return `demo-${(h >>> 0).toString(16).padStart(8, '0')}`;
+})();

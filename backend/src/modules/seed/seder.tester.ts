@@ -13,7 +13,10 @@ import {
   DEMO_CUSTOMERS,
   demoEvents,
   demoPriceRows,
+  DEMO_BRAND,
+  DEMO_FIXTURE_VERSION,
 } from 'meter-core';
+import { SettingsRepository } from '../hooks/hooks.module';
 
 type AgentKind = (typeof agents.$inferInsert)['kind'];
 
@@ -64,6 +67,7 @@ export class UsageTestSeeder {
     private readonly db: DrizzleService,
     private readonly customers: CustomerRepository,
     private readonly ingest: IngestService,
+    private readonly settings: SettingsRepository,
   ) {}
 
   /** Safe to run on every boot: nothing seeded twice, nothing seeded changed. */
@@ -121,6 +125,11 @@ export class UsageTestSeeder {
         event as CreateUsageEventDto,
       );
     }
+    // the brand on buyer pages, unless the founder already set one
+    if (!(await this.settings.get('brand_name')))
+      await this.settings.set('brand_name', DEMO_BRAND);
+    // which demo data set this database was seeded from, for the tests to check
+    await this.settings.set('demo_fixture', DEMO_FIXTURE_VERSION);
     console.log('Demo agents, customers and events ready');
   }
 

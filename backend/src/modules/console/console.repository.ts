@@ -13,6 +13,8 @@ import {
   toMicros,
   fromMicros,
 } from 'meter-core';
+import { BrakeRepository } from '../brake/brake.repository';
+import { LeversService } from '../brake/levers.service';
 import { CostRepository } from '../cost/cost.repository';
 import { DrizzleService } from '../drizzle/drizzle.service';
 import {
@@ -37,6 +39,8 @@ export class ConsoleRepository {
   constructor(
     private readonly db: DrizzleService,
     private readonly cost: CostRepository,
+    private readonly brake: BrakeRepository,
+    private readonly levers: LeversService,
   ) {}
 
   // ========== The receipt ==========
@@ -66,13 +70,23 @@ export class ConsoleRepository {
   /**
    * Customers losing money this month, biggest loss first, with whether they
    * were left for now, a plan change already waiting, and another plan of
-   * the same agent that would cover more of what they cost.
+   * the same agent that would cover more of what they cost. Then customers
+   * whose setup work could run less often, when the app declared that lever.
+   * Each carries where its cap stands and its switched-on levers.
    */
   async needs(month: string) {
     const margins = await this.cost.margins(month);
-    const losing = margins.customers
+    const declared = (await this.levers.list()).levers.filter((l) => l.enabled);
+    const canReread = declared.some((l) => l.key === 'reread');
+    const loss = margins.customers
       .filter((c) => c.losing)
       .sort((a, b) => b.loss - a.loss);
+    const setup = canReread
+      ? margins.customers
+          .filter((c) => !c.losing && c.setupCost > 0)
+          .sort((a, b) => b.setupCost - a.setupCost)
+      : [];
+    const losing = [...loss, ...setup];
     if (!losing.length) return { month, needs: [] };
 
     const ids = losing.map((c) => c.customerId);
@@ -116,6 +130,7 @@ export class ConsoleRepository {
       );
       return {
         ...row,
+        kind: (row.losing ? 'loss' : 'setup') as 'loss' | 'setup',
         agentKind: person.kind,
         dismissalId:
           dismissed.find((d) => d.customerId === row.customerId)?.id ?? null,
@@ -125,7 +140,26 @@ export class ConsoleRepository {
           : null,
       };
     });
-    return { month, needs };
+    // the brake's side of each need: where the cap stands, and what can be pulled
+    const wants = { loss: ['model', 'pause'], setup: ['reread'] };
+    const withBrake = [];
+    for (const need of needs) {
+      const state = (await this.levers.state(need.customerId)).levers;
+      const levers = state.filter((l) => wants[need.kind].includes(l.key));
+      // a setup need is done once its customer is re-read weekly
+      if (
+        need.kind === 'setup' &&
+        !levers.some((l) => l.value === 'nightly') &&
+        !levers.some((l) => l.pullId)
+      )
+        continue;
+      withBrake.push({
+        ...need,
+        decision: await this.brake.decisionOf(need.customerId),
+        levers,
+      });
+    }
+    return { month, needs: withBrake };
   }
 
   private async monthUsage(customerIds: string[], month: string) {
@@ -289,6 +323,35 @@ export class ConsoleRepository {
           lines.filter((l) => l.usageEventId === e.id),
         ),
       ),
+      ...(await this.brakeMoments(customerId, month)),
+    };
+  }
+
+  /** Cap changes and lever pulls in the month, newest first, for the timeline. */
+  private async brakeMoments(customerId: string, month: string) {
+    const { start, end } = monthRange(month);
+    const changes = await this.brake.changes(customerId, start, end);
+    const pulls = (await this.levers.pulls(customerId, start)).filter(
+      (p) => p.createdAt < end,
+    );
+    return {
+      changes: changes.map((c) => ({
+        id: c.id,
+        from: c.from,
+        to: c.to,
+        spent: Number(c.spent),
+        at: c.at,
+      })),
+      pulls: pulls.map((p) => ({
+        id: p.id,
+        customerId: p.customerId,
+        lever: p.lever,
+        from: p.from,
+        to: p.to,
+        status: p.status,
+        createdAt: p.createdAt,
+        ...(p.error ? { error: p.error } : {}),
+      })),
     };
   }
 

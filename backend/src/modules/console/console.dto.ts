@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsNumber, IsUUID, Matches, Max, Min } from 'class-validator';
+import {
+  DecisionValue,
+  DecisionValues,
+  LeverPullView,
+  LeverStateView,
+} from '../brake/brake.dto';
 import { AgentKind, AgentKindValues } from '../usage/dto/index.dto';
 import {
   CostLineView,
@@ -28,6 +34,12 @@ export class FeedQuery {
 
 export class WhoAmIView {
   @ApiProperty({ example: true }) admin: boolean;
+  @ApiProperty({
+    required: false,
+    example: 'demo-1a2b3c4d',
+    description: 'Which demo data set this database was seeded from',
+  })
+  demoFixture?: string;
 }
 
 export class PlanRefView {
@@ -78,6 +90,19 @@ export class NeedView extends CustomerMarginView {
       'Another plan of the same agent that would cover more of the cost',
   })
   suggestedPlan: SuggestedPlanView | null;
+  @ApiProperty({
+    enum: ['loss', 'setup'],
+    description:
+      'loss: losing money. setup: setup work that could run less often',
+  })
+  kind: 'loss' | 'setup';
+  @ApiProperty({ enum: DecisionValues, description: 'Where their cap stands' })
+  decision: DecisionValue;
+  @ApiProperty({
+    type: [LeverStateView],
+    description: 'Switched-on levers that apply to this need',
+  })
+  levers: LeverStateView[];
 }
 
 export class NeedsView {
@@ -129,6 +154,18 @@ export class TimelineEventView extends UsageEventRowView {
   @ApiProperty({ type: [CostLineView] }) costLines: CostLineView[];
 }
 
+export class CapChangeView {
+  @ApiProperty() id: string;
+  @ApiProperty({ enum: DecisionValues }) from: DecisionValue;
+  @ApiProperty({ enum: DecisionValues }) to: DecisionValue;
+  @ApiProperty({
+    example: 160.2,
+    description: 'Spend when it changed, as the cap measures it',
+  })
+  spent: number;
+  @ApiProperty() at: Date;
+}
+
 export class TimelineView extends CustomerMarginView {
   @ApiProperty({ example: '2026-12' }) month: string;
   @ApiProperty({ enum: AgentKindValues }) agentKind: AgentKind;
@@ -140,6 +177,16 @@ export class TimelineView extends CustomerMarginView {
     description: "The month's events, newest first, up to 200",
   })
   events: TimelineEventView[];
+  @ApiProperty({
+    type: [CapChangeView],
+    description: 'Cap state changes, newest first',
+  })
+  changes: CapChangeView[];
+  @ApiProperty({
+    type: [LeverPullView],
+    description: 'Lever pulls, newest first',
+  })
+  pulls: LeverPullView[];
 }
 
 export class ProviderBillDto {

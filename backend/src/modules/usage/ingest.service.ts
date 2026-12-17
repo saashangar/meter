@@ -7,6 +7,7 @@ import { lineCost, priceAt } from 'meter-core';
 import { CostLineDto, CreateUsageEventDto } from './dto/index.dto';
 import { NewCostLine, UsageRepository } from './usage.repository';
 import { costedEventView } from './views';
+import { BrakeService } from '../brake/brake.service';
 
 // senders' clocks drift; a little ahead of ours is still now
 const FUTURE_SKEW_MS = 5 * 60 * 1000;
@@ -16,7 +17,10 @@ const FUTURE_SKEW_MS = 5 * 60 * 1000;
 export class IngestService {
   private readonly logger = new Logger(IngestService.name);
 
-  constructor(private readonly repository: UsageRepository) {}
+  constructor(
+    private readonly repository: UsageRepository,
+    private readonly brake: BrakeService,
+  ) {}
 
   async createUsageEvent(customerId: string, dto: CreateUsageEventDto) {
     if (dto.units == null && !dto.cost_lines?.length) {
@@ -37,6 +41,8 @@ export class IngestService {
     this.logger.log(
       `${duplicate ? 'Ignored duplicate' : 'Recorded'} event ${dto.event_id} for ${customerId}`,
     );
+    // a new event can move the customer past a cap threshold; a replay cannot
+    if (!duplicate) await this.brake.evaluateQuietly(customerId);
     return { ...costedEventView(event, recorded), duplicate };
   }
 

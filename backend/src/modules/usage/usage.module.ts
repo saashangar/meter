@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BrakeModule } from '../brake/brake.module';
 import { S3Service } from '../s3/s3.service';
 import { AdminController } from './admin.controller';
 import { CustomerRepository } from './customers.repository';
@@ -11,6 +12,7 @@ import { UsageRepository } from './usage.repository';
 import { UsageService } from './usage.service';
 
 @Module({
+  imports: [BrakeModule],
   controllers: [UsageController, InvoiceController, AdminController],
   providers: [
     CustomerRepository,

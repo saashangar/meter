@@ -82,6 +82,12 @@ services:
       S3_BUCKET_ID: ${S3_BUCKET_ID:-meter}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-local-access-key}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-local-secret-key}
+      HOOK_SECRET: ${HOOK_SECRET:-local-hook-secret}
+      # private hosts Meter may call: your app on this machine, and the test
+      # receiver below; `none` to allow no private host
+      HOOK_PRIVATE_HOSTS: ${HOOK_PRIVATE_HOSTS:-host.docker.internal,receiver}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${API_PORT:-5180}:5180"
     healthcheck:
@@ -112,6 +118,22 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  # A stand-in for your app, for `pnpm test:api`: it records what Meter sends.
+  # Only with `docker compose --profile test up`.
+  receiver:
+    <<: *defaults
+    image: node:22-alpine
+    profiles: ["test"]
+    command: ["node", "/receiver/receiver.mjs"]
+    volumes:
+      - ./vitest/receiver:/receiver:ro
+    ports:
+      - "127.0.0.1:${RECEIVER_PORT:-5184}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/_/got"]
+      interval: 2s
+      retries: 20
 
 volumes:
   pg_data:

@@ -318,3 +318,115 @@ export const providerBills = createTable('provider_bills', {
   amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
+
+// ---------- the brake ----------
+
+export const capMeasureEnum = pgEnum('cap_measure', ['money', 'events']);
+export const decisionEnum = pgEnum('decision', ['ok', 'go_cheap', 'hand_off']);
+
+// One cap per customer. Shares are of the limit: 0.8 turns go_cheap at 80 %.
+export const customerCaps = createTable('customer_caps', {
+  customerId: uuid('customer_id')
+    .primaryKey()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  measure: capMeasureEnum('measure').notNull(),
+  limit: numeric('limit', { precision: 14, scale: 2 }).notNull(),
+  goCheapAt: numeric('go_cheap_at', { precision: 5, scale: 4 }).notNull(),
+  handOffAt: numeric('hand_off_at', { precision: 5, scale: 4 }).notNull(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+// A session's answer is fixed when it starts: it is never told to stop.
+export const capSessions = createTable(
+  'cap_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    sessionId: text('session_id').notNull(),
+    decision: decisionEnum('decision').notNull(),
+    reason: text('reason').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    customerSession: uniqueIndex('cap_sessions_customer_session').on(
+      table.customerId,
+      table.sessionId,
+    ),
+  }),
+);
+
+// Where each customer stood last time Meter looked, so a change is noticed once.
+export const customerDecisions = createTable('customer_decisions', {
+  customerId: uuid('customer_id')
+    .primaryKey()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  decision: decisionEnum('decision').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+// Every change of state: shown on the timeline, and sent to the founder's webhook.
+export const capChanges = createTable('cap_changes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  customerId: uuid('customer_id')
+    .notNull()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  from: decisionEnum('from').notNull(),
+  to: decisionEnum('to').notNull(),
+  spent: numeric('spent', { precision: 14, scale: 6 }).notNull(),
+  at: timestamp('at').defaultNow().notNull(),
+  deliveredAt: timestamp('delivered_at'),
+  attempts: integer('attempts').default(0).notNull(),
+  lastError: text('last_error'),
+});
+
+// ---------- levers ----------
+
+export const leverKeyEnum = pgEnum('lever_key', ['model', 'reread', 'pause']);
+export const leverPullStatusEnum = pgEnum('lever_pull_status', [
+  'done',
+  'failed',
+  'undone',
+]);
+
+// What the founder's app said Meter may change, and where to ask for it.
+export const levers = createTable('levers', {
+  key: leverKeyEnum('key').primaryKey(),
+  url: text('url').notNull(),
+  enabled: boolean('enabled').default(true).notNull(),
+  declaredAt: timestamp('declared_at').defaultNow(),
+});
+
+// Each time Meter asked the founder's app to move a lever, and each Undo.
+export const leverPulls = createTable('lever_pulls', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  customerId: uuid('customer_id')
+    .notNull()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  lever: leverKeyEnum('lever').notNull(),
+  from: text('from').notNull(),
+  to: text('to').notNull(),
+  status: leverPullStatusEnum('status').notNull(),
+  error: text('error'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  undoneAt: timestamp('undone_at'),
+});
+
+// Install-wide settings the founder sets: the webhook URL and the brand on buyer pages.
+export const settings = createTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+// ---------- the buyer page ----------
+
+// One live link per customer. Only a hash is kept; replacing it kills the old one.
+export const buyerLinks = createTable('buyer_links', {
+  customerId: uuid('customer_id')
+    .primaryKey()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});

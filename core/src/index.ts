@@ -6,3 +6,4 @@ export * from './period';
 export * from './estimate';
 export * from './margins';
 export * from './demo';
+export * from './brake';
