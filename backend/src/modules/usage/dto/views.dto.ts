@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsDateString,
-  IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -230,7 +230,7 @@ export class CreateAgentDto {
   name: string;
 
   @ApiProperty({ enum: AgentKindValues })
-  @IsEnum(AgentKindValues)
+  @IsIn(AgentKindValues)
   kind: AgentKind;
 }
 

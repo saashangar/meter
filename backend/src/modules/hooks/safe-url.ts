@@ -34,6 +34,8 @@ for (const [net, bits] of [
   ['ff00::', 8], // multicast
   ['::ffff:0:0', 96], // IPv4-mapped, whatever it maps
   ['64:ff9b::', 96], // NAT64
+  ['2002::', 16], // 6to4, which carries an IPv4 address inside
+  ['2001::', 32], // Teredo, likewise
 ] as const)
   blocked6.addSubnet(net, bits, 'ipv6');
 

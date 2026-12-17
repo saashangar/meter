@@ -15,7 +15,7 @@ function required(name: string, hint: string) {
   if (!value) throw new Error(`Missing required environment variable ${name}: ${hint}`);
   return value;
 }
-const start = 'start the receiver with `docker compose --profile test up -d`, then run through `pnpm test:api`';
+const start = 'start the stack with `make up.test`, then run through `pnpm test:api`';
 const RECEIVER = required('TEST_RECEIVER_URL', start);
 const base = required('TEST_HOOK_BASE', start);
 const SECRET = required('TEST_HOOK_SECRET', "the API's HOOK_SECRET");
@@ -35,6 +35,10 @@ const answerWith = (status: number) => receiver('/_/answer', { status });
 
 beforeAll(async () => {
   await receiver('/_/reset', {});
+  // the API calls no private host unless told to; the receiver is one
+  const trusted = await call('PUT', '/admin/levers', admin, { levers: [{ key: 'model', url: `${base}/probe` }] });
+  if (trusted.status !== 200)
+    throw new Error(`The API refuses the receiver (${trusted.body?.message}). Start the stack with \`make up.test\`, which sets HOOK_PRIVATE_HOSTS=receiver.`);
 });
 afterAll(async () => {
   // leave the install as it was: nothing declared, no webhook

@@ -4,7 +4,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsDateString,
-  IsEnum,
   IsInt,
   Matches,
   Min,
@@ -93,7 +92,7 @@ export class UsageEventEntity {
   event_id: string;
 
   @ApiProperty({ enum: UsageEventTypeValues, example: 'API_CALL' })
-  @IsEnum(UsageEventTypeValues)
+  @IsIn(UsageEventTypeValues)
   @IsNotEmpty()
   eventType: UsageEventType;
 
@@ -123,7 +122,7 @@ export class CostLineDto {
   item: string;
 
   @ApiProperty({ enum: CostKindValues, required: false, default: 'running' })
-  @IsEnum(CostKindValues)
+  @IsIn(CostKindValues)
   @IsOptional()
   kind?: CostKind;
 
@@ -174,7 +173,7 @@ export class CustomerUsageSummaryEntity {
   totalUnits: number;
 
   @ApiProperty({ enum: PricingTierValues, example: 'BASIC' })
-  @IsEnum(PricingTierValues)
+  @IsIn(PricingTierValues)
   @IsNotEmpty()
   currentBillingPlan: PricingTier;
 }
@@ -219,7 +218,7 @@ export class BillingDetailsEntity {
 
 export class ReportRequestEntity {
   @ApiProperty({ enum: ReportFormatValues })
-  @IsEnum(ReportFormatValues)
+  @IsIn(ReportFormatValues)
   @IsNotEmpty()
   format: ReportFormat;
 
@@ -261,7 +260,7 @@ export class ReportStatusEntity {
   id?: string;
 
   @ApiProperty({ enum: ReportStatusValues, example: 'PROCESSING' })
-  @IsEnum(ReportStatusValues)
+  @IsIn(ReportStatusValues)
   @IsNotEmpty()
   status: ReportStatus;
 
@@ -296,7 +295,7 @@ export class ReportStatusEntity {
  */
 export class CreateUsageEventDto extends UsageEventEntity {
   @ApiProperty({ enum: OutcomeValues, required: false, default: 'none' })
-  @IsEnum(OutcomeValues)
+  @IsIn(OutcomeValues)
   @IsOptional()
   outcome?: Outcome;
 
@@ -380,7 +379,7 @@ export class GetCustomerUsageResponse extends IntersectionType(
 // ========== Filter/Query DTOs ==========
 export class UsageFilterEntity {
   @ApiProperty({ enum: UsageEventTypeValues, required: false })
-  @IsEnum(UsageEventTypeValues)
+  @IsIn(UsageEventTypeValues)
   @IsOptional()
   eventType?: UsageEventType;
 

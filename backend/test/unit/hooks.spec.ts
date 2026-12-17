@@ -48,12 +48,19 @@ describe('private addresses', () => {
     '::ffff:10.0.0.1',
     '::ffff:7f00:1',
     '64:ff9b::a00:1',
+    '2002:7f00:1::1',
+    '2002:a00:1::',
+    '2001:0:4136:e378:8000:63bf:3fff:fdd2',
   ])('%s is private', (a) => expect(isPrivateAddress(a)).toBe(true));
 
-  it.each(['93.184.216.34', '1.1.1.1', '2606:4700:4700::1111', '172.32.0.1'])(
-    '%s is public',
-    (a) => expect(isPrivateAddress(a)).toBe(false),
-  );
+  it.each([
+    '93.184.216.34',
+    '1.1.1.1',
+    '2606:4700:4700::1111',
+    '172.32.0.1',
+    // next to Teredo, but not in it
+    '2001:4860:4860::8888',
+  ])('%s is public', (a) => expect(isPrivateAddress(a)).toBe(false));
 });
 
 describe('lever and webhook URLs', () => {
