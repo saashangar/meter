@@ -4,6 +4,9 @@ import {
   DEMO_ARRIVALS,
   DEMO_CUSTOMERS,
   demoEvents,
+  demoForecastEvents,
+  FORECAST,
+  forecastWarning,
   demoPriceRows,
   fromMicros,
   lineCost,
@@ -42,6 +45,9 @@ import type {
   CostLineView,
   FeedItemView,
   MarginsView,
+  ForecastsView,
+  ForecastView,
+  WatchView,
   NeedView,
   PlanChangeView,
   PlanRefView,
@@ -74,6 +80,9 @@ interface Saved {
   leversOff: LeverKey[];
   pulls: { id: string; customerId: string; lever: LeverKey; from: string; to: string; status: 'done' | 'undone'; createdAt: string }[];
   links: Record<string, string>;
+  // the forecast: when Rina's chats started climbing, and who is watched for what
+  forecastAt: string | null;
+  watches: Record<string, number>;
 }
 
 interface Plan {
@@ -120,6 +129,8 @@ const fresh = (now = new Date()): Saved => ({
   leversOff: [],
   pulls: [],
   links: {},
+  forecastAt: null,
+  watches: {},
 });
 
 function read(storage: Storage | null): Saved {
@@ -161,7 +172,11 @@ function build(saved: Saved): World {
     ...DEMO_CUSTOMERS.map((c) => customer(c, null)),
     ...saved.arrivals.map((a) => customer(a.customer, a.at)),
   ];
-  const raw = [...demoEvents(seeded), ...saved.arrivals.map((a) => arrivalEvent(a.customer, new Date(a.at)))];
+  const raw = [
+    ...demoEvents(seeded),
+    ...saved.arrivals.map((a) => arrivalEvent(a.customer, new Date(a.at))),
+    ...((saved.forecastAt && demoForecastEvents(new Date(saved.forecastAt))) || []),
+  ];
   const events = raw.map((event) => {
     const lines: CostLineView[] = event.cost_lines.map((l) => {
       const p = priceAt(prices, l.item, event.timestamp)!;
@@ -289,7 +304,72 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
       world = build(fresh());
       save();
     },
+    forecastArrived: () => world.saved.forecastAt !== null,
+    async forecastArrives() {
+      const at = new Date();
+      if (!demoForecastEvents(at)) return false;
+      change((s) => (s.forecastAt = at.toISOString()));
+      return true;
+    },
   };
+
+  // ---------- the forecast, on the same core model as the API ----------
+  const DAY_MS = 86_400_000;
+  function forecasts(asOf: string): ForecastsView {
+    const cutoff = new Date(`${asOf}T00:00:00Z`);
+    const month = monthOf(cutoff);
+    const { start } = monthRange(month);
+    const days = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+    const n = Math.round((cutoff.getTime() - start.getTime()) / DAY_MS);
+    const daily = new Map<string, number[]>();
+    for (const { event, cost } of inMonth(month)) {
+      const t = new Date(event.timestamp).getTime();
+      if (t >= cutoff.getTime()) continue;
+      const series = daily.get(event.customer) ?? Array<number>(n).fill(0);
+      series[Math.floor((t - start.getTime()) / DAY_MS)] += Number(cost.total);
+      daily.set(event.customer, series);
+    }
+    const out: ForecastView[] = [];
+    for (const c of n >= FORECAST.settings.min_day ? world.customers : []) {
+      const plan = world.plans.find((p) => p.id === c.planId)!;
+      const price = Number(plan.baseFee);
+      const series = daily.get(c.id);
+      if (!series || Number(plan.overageRate) !== 0 || !(price > 0)) continue;
+      const agent = agentOf(c.agentId);
+      const f = forecastWarning({ daily: series, price, days, kind: agent.kind });
+      if (!f) continue;
+      const status = capStatus(c.id);
+      out.push({
+        customerId: c.id,
+        customerName: c.name,
+        agentName: agent.name,
+        agentKind: agent.kind,
+        plan: plan.tier,
+        price,
+        spent: Math.round(f.spent * 100) / 100,
+        projected: f.projected,
+        loss: f.loss,
+        trend: Math.round(f.trend * 100) / 100,
+        score: f.score,
+        threshold: f.threshold,
+        since: f.since,
+        day: n,
+        days,
+        daily: series.map((v) => Math.round(v * 1e6) / 1e6),
+        decision: status.decision,
+        watch: world.saved.watches[c.id] ?? null,
+        ...(status.cap ? { cap: status.cap } : {}),
+      });
+    }
+    out.sort((a, b) => b.loss - a.loss);
+    return {
+      asOf,
+      month,
+      model: { synthetic: true, ships: FORECAST.evaluation.ships, why: FORECAST.evaluation.why, lossFactor: FORECAST.settings.loss_factor },
+      forecasts: out,
+    };
+  }
+  const watchView = (id: string): WatchView => ({ customerId: id, amount: world.saved.watches[id] ?? null, passedAt: null });
 
   // ---------- the brake, on the same core math as the API ----------
 
@@ -380,6 +460,17 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
     settings: async (): Promise<SettingsView> => ({ brandName: DEMO_BRAND }),
     saveSettings: async (): Promise<SettingsView> => {
       throw refused('The demo keeps its brand');
+    },
+    forecasts: async (asOf: string) => forecasts(asOf),
+    async setWatch(id: string, amount: number) {
+      customerOf(id);
+      change((s) => (s.watches[id] = amount));
+      return watchView(id);
+    },
+    async removeWatch(id: string) {
+      customerOf(id);
+      change((s) => delete s.watches[id]);
+      return watchView(id);
     },
     async buyerPreview(id: string): Promise<BuyerView> {
       const c = customerOf(id);

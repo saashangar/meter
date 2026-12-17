@@ -7,6 +7,8 @@ if (!baseURL) throw new Error('Missing required environment variable TEST_WEB_UR
 export default defineConfig({
   testDir: 'tests',
   timeout: 30_000,
+  // several files change the seeded Doug's Dental and put him back: one worker keeps them from racing
+  workers: 1,
   reporter: [['list']],
   use: { baseURL },
   projects: [

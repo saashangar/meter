@@ -14,6 +14,7 @@ first change.
 | `vitest/` | API tests against a running backend and its Postgres. `vitest/receiver/` is a stand-in for the founder's app that the lever and webhook tests call. | `@eg/meter-vitest` |
 | `examples/` | Code a founder copies into their app, such as verifying Meter's signature. Tested. | |
 | `playwright/` | Browser tests against a running dashboard. | `@eg/meter-playwright` |
+| `ml/` | Python with uv, CPU only: the forecast, trained and evaluated on synthetic customers. `make ml` writes `core/src/forecast-model.json`, which `core` scores in TypeScript; nothing runs Python at runtime. | |
 | `collector/` | Go, standard library only: runs next to the founder's agent, queues events on disk and sends them to the API's ingest. Its own `go.mod`; not a pnpm package. | |
 
 This folder is its own pnpm workspace: run every command from here. The backend
@@ -43,6 +44,8 @@ pnpm test:e2e                         # browser tests against the running stack'
 make collector.test                   # the collector's Go tests, with -race
 make collector && pnpm test:collector # the collector against the stack: it kills the api and itself
 make bench                            # the collector's intake rate and latency
+make ml                               # retrain the forecast: model file, metrics, chart
+make ml.test                          # the forecast's Python tests
 ```
 
 `test:api`, `test:e2e`, `gen` and `shots` go through `scripts/stack.mjs`, which
@@ -115,5 +118,10 @@ These each cost real rework when skipped. None is a style preference.
 - **Meter only calls URLs that pass `resolveSafe`** (`backend/src/modules/hooks/`),
   at the moment of each call, and connects to the address it checked. Every
   call is signed. Never add a fetch to a founder-given URL that skips `deliver`.
+- **A forecast is a prediction.** It is marked as one and never counted in
+  You keep. The model only ships if it beats the baselines on held-out
+  customers (`ml/`); if it stops beating them, the baseline ships, and the
+  README says so. After retraining, commit the model file and the parity
+  cases together: `core/test/forecast.test.ts` holds them to each other.
 - **One click with Undo only for what saves the founder money.** Anything the
   founder's customer would feel asks first (`ASK_FIRST` in `core`).

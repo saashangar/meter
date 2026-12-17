@@ -13,6 +13,8 @@ import type {
   DeletedView,
   DismissalView,
   FeedItemView,
+  ForecastsView,
+  WatchView,
   MarginsView,
   NeedsView,
   PlanChangeView,
@@ -27,6 +29,10 @@ export interface DemoControls {
   arrived(): boolean;
   /** Back to the seeded demo */
   reset(): void;
+  /** Rina's chats start climbing, as far as this day of the month allows. False when it is too early or too late in the month for a forecast. */
+  forecastArrives(): Promise<boolean>;
+  /** Whether that has happened since the last reset */
+  forecastArrived(): boolean;
 }
 
 /**
@@ -64,6 +70,12 @@ export interface MeterSource {
   undoPull(pullId: string): Promise<LeverPullView>;
   settings(): Promise<SettingsView>;
   saveSettings(settings: SettingsDto): Promise<SettingsView>;
+
+  // the forecast: predictions, never in the books
+  /** asOf: YYYY-MM-DD, the day to forecast as of (today, by this browser's clock) */
+  forecasts(asOf: string): Promise<ForecastsView>;
+  setWatch(customerId: string, amount: number): Promise<WatchView>;
+  removeWatch(customerId: string): Promise<WatchView>;
 
   // what the founder's customer sees
   buyerPreview(customerId: string): Promise<BuyerView>;

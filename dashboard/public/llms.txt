@@ -13,6 +13,7 @@ Demo with made-up data: /demo/
 - Checks your provider bill against what Meter counted for the month.
 - Caps: a limit per customer, in money or events. Past the first point your app sends new work to a cheaper model; past the second, to a person. Work already started always finishes.
 - Levers: your app declares what Meter may ask it to change (the model, how often a site is re-read, pausing a customer). Meter asks, signed; Undo asks your app to put it back.
+- Forecasts: a customer the model expects to cost you far more than they pay by month end shows up in Needs you before it happens, marked as a prediction and never counted in what you keep, with a cap or a webhook when they pass an amount. The model was trained on synthetic customers only, and ships because it beat a plain pace-so-far rule on held-out ones.
 - A page for your customer: a link with no login showing what the agent did for them and their bill, never your cost.
 
 ## Sending usage (the ingest contract)

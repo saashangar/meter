@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AgentMarginView, FeedItemView, MarginsView, NeedView, NeedsView } from '../api/generated/models';
+import type { AgentMarginView, CapView, FeedItemView, ForecastView, ForecastsView, MarginsView, NeedView, NeedsView } from '../api/generated/models';
 import { useSource } from '../data/context';
 import { andList, money, monthName, thisMonth } from '../lib/format';
 import { go } from '../lib/route';
@@ -11,12 +11,15 @@ import { DialogHead, useOverlay } from '../ui/overlay';
 import type { LeverStateView } from '../api/generated/models';
 import type { LeverKey } from '../data/source';
 import { askLever, leverWords, workOf } from './Brake';
+import { answered, askCap, CAP_HAND_OFF, ForecastCard } from './Forecast';
 
 const POLL_MS = 8000;
 // the biggest losses first; the rest wait behind one button
 const SHOWN = 5;
 const ARRIVAL_MS = 6500;
 const cents = (d: number) => Math.round(d * 100);
+// the day to forecast as of: today, by this browser's clock
+const today = () => new Date().toISOString().slice(0, 10);
 
 export function Center() {
   const source = useSource();
@@ -29,13 +32,19 @@ export function Center() {
   const [busy, setBusy] = useState<string | null>(null);
   const [back, setBack] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const [forecasts, setForecasts] = useState<ForecastsView | null>(null);
+  // forecasts seen on screen already: a new one walks in
+  const seenForecasts = useRef<Set<string> | null>(null);
+  // what a forecast's answer replaced, for its Undo: the cap before, or that there was no watch
+  const [answeredHere, setAnsweredHere] = useState<Record<string, { cap?: CapView | null; watch?: true }>>({});
 
   const load = useCallback(async () => {
     try {
-      const [m, n, f] = await Promise.all([source.margins(month), source.needs(month), source.feed(7)]);
+      const [m, n, f, fc] = await Promise.all([source.margins(month), source.needs(month), source.feed(7), source.forecasts(today())]);
       setMargins(m);
       setNeeds(n);
       setFeed(f);
+      setForecasts(fc);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -79,6 +88,39 @@ export function Center() {
     } finally {
       setBusy(null);
     }
+  };
+
+  const capForecast = (f: ForecastView) =>
+    askCap(overlay, f, () => {
+      setAnsweredHere((a) => ({ ...a, [f.customerId]: { cap: f.cap ?? null } }));
+      void act(
+        f.customerId,
+        () => source.setCap(f.customerId, { measure: 'money', limit: f.price, go_cheap_at: 1, hand_off_at: CAP_HAND_OFF }),
+        `${f.customerName} is capped at ${money(f.price, false)}`,
+        true,
+      );
+    });
+  const watchForecast = (f: ForecastView) => {
+    setAnsweredHere((a) => ({ ...a, [f.customerId]: { watch: true } }));
+    void act(f.customerId, () => source.setWatch(f.customerId, f.price), `Meter will tell you if ${f.customerName} passes ${money(f.price, false)}`, true);
+  };
+  const undoForecast = (f: ForecastView) => {
+    const before = answeredHere[f.customerId];
+    setAnsweredHere((a) => {
+      const { [f.customerId]: _, ...rest } = a;
+      return rest;
+    });
+    void act(
+      f.customerId,
+      () =>
+        before?.watch
+          ? source.removeWatch(f.customerId)
+          : before?.cap
+            ? source.setCap(f.customerId, { measure: before.cap.measure, limit: before.cap.limit, go_cheap_at: before.cap.goCheapAt, hand_off_at: before.cap.handOffAt })
+            : source.removeCap(f.customerId),
+      `${f.customerName} is back in Needs you`,
+      true,
+    );
   };
 
   const askPlan = (n: NeedView) => {
@@ -131,6 +173,26 @@ export function Center() {
   const settled = (n: NeedView) => (n.kind === 'setup' ? n.levers.some((l) => l.key === 'reread' && l.value === 'weekly') : !!(n.dismissalId || n.nextPlan));
   const open = list.filter((n) => !settled(n));
   const done = list.filter(settled);
+  const ahead = (forecasts?.forecasts ?? []).filter((f) => !answered(f));
+  const aheadDone = (forecasts?.forecasts ?? []).filter((f) => answered(f));
+  const openCount = open.length + ahead.length;
+  const freshForecasts = seenForecasts.current ? ahead.filter((f) => !seenForecasts.current!.has(f.customerId)).map((f) => f.customerId) : [];
+  useEffect(() => {
+    if (forecasts) seenForecasts.current = new Set([...(seenForecasts.current ?? []), ...forecasts.forecasts.map((f) => f.customerId)]);
+  }, [forecasts]);
+  const demo = source.demo;
+  const [demoForecast, setDemoForecast] = useState(() => demo?.forecastArrived() ?? false);
+  const forecastArrives = async () => {
+    if (!demo) return;
+    const ok = await demo.forecastArrives();
+    if (!ok) {
+      overlay.toast('A forecast needs a few days of the month behind it and a week ahead. Try between the 4th and the 20th.');
+      return;
+    }
+    setDemoForecast(true);
+    await load();
+    requestAnimationFrame(() => document.querySelector('.need.ahead')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+  };
 
   const openRows = (only?: AgentMarginView) =>
     overlay.open('Where it comes from', (close) => (
@@ -160,9 +222,9 @@ export function Center() {
         <section>
           <div className="sec-head">
             <h2>Needs you</h2>
-            {open.length > 0 && <span className="count" id="count">{open.length}</span>}
+            {openCount > 0 && <span className="count" id="count">{openCount}</span>}
           </div>
-          {needs && !open.length && (
+          {needs && forecasts && !openCount && (
             <div className="clear" id="clear">
               <DroidOffDuty />
               <h3>Nothing needs you</h3>
@@ -170,8 +232,20 @@ export function Center() {
             </div>
           )}
           <ul className="needs" id="needs">
+            {ahead.map((f, i) => (
+              <ForecastCard
+                key={'forecast' + f.customerId}
+                f={f}
+                month={forecasts!.month}
+                pulse={i === 0}
+                fresh={freshForecasts.includes(f.customerId) || back === f.customerId}
+                busy={busy === f.customerId}
+                onCap={() => capForecast(f)}
+                onWatch={() => watchForecast(f)}
+              />
+            ))}
             {(all ? open : open.slice(0, SHOWN)).map((n, i) => (
-              <li key={n.kind + n.customerId} data-need={n.customerId} data-kind={n.kind} className={`need${i === 0 ? ' pulse' : ''}${back === n.customerId ? ' back' : ''}`}>
+              <li key={n.kind + n.customerId} data-need={n.customerId} data-kind={n.kind} className={`need${i === 0 && !ahead.length ? ' pulse' : ''}${back === n.customerId ? ' back' : ''}`}>
                 <div className="body">
                   <span className="face"><Icon name={kindIcon(n.agentKind)} /></span>
                   <h3>{n.customerName}</h3>
@@ -242,6 +316,22 @@ export function Center() {
                 </button>
               </li>
             )}
+            {aheadDone.map((f) => {
+              const line = answered(f)!;
+              return (
+                <li key={'forecast' + f.customerId} data-need={f.customerId} data-kind="forecast" className="need done">
+                  <div className="line">
+                    <Icon name={line.icon} />
+                    <span>{line.text}</span>
+                    {answeredHere[f.customerId] && (
+                      <button className="btn" disabled={busy === f.customerId} onClick={() => undoForecast(f)}>
+                        <Icon name="undo" />Undo
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
             {done.map((n) => (
               <li key={n.kind + n.customerId} data-need={n.customerId} data-kind={n.kind} className="need done">
                 <div className="line">
@@ -272,6 +362,13 @@ export function Center() {
               </li>
             ))}
           </ul>
+          {demo && (
+            <div className="demo-bar">
+              <button className="btn" id="demoForecast" disabled={demoForecast} onClick={() => void forecastArrives()}>
+                <Icon name="trend" />Demo: a forecast arrives
+              </button>
+            </div>
+          )}
         </section>
         <section>
           <div className="sec-head"><h2>Your agents</h2></div>

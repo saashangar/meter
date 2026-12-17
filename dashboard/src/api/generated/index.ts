@@ -4,6 +4,7 @@ export * from './brake/brake';
 export * from './buyer/buyer';
 export * from './console/console';
 export * from './cost/cost';
+export * from './forecast/forecast';
 export * from './health/health';
 export * from './invoices/invoices';
 export * from './usage/usage';

@@ -114,7 +114,7 @@ export function Landing() {
       <rect x="-3" y="-33" width="6" height="11" fill="#1B1915"/><rect x="-16" y="-46" width="32" height="18" rx="8.8" fill="#1B1915"/><rect className="lamp" x="-11" y="-41.5" width="22" height="9" rx="4.5" fill="#FFC524"/>
       <rect x="-31" y="-8" width="11" height="19" rx="5.5" fill="#1B1915"/><rect x="20" y="-8" width="11" height="19" rx="5.5" fill="#1B1915"/>
       <circle r="26" fill="#FFC524"/><rect x="-20.5" y="-13" width="41" height="25" rx="12.5" fill="#1B1915"/><circle className="eye" cx="-9" cy="0" r="5.4" fill="#FFFDF8"/><circle className="eye" cx="9" cy="0" r="5.4" fill="#FFFDF8"/></g><g className="scope"><g transform="translate(73 45) rotate(-24)"><rect x="-6" y="-10" width="47" height="20" rx="8" fill="#1B1915"/><rect x="34" y="-13.5" width="43" height="27" rx="10" fill="#1B1915"/><rect x="69" y="-18" width="38" height="36" rx="13" fill="#1B1915"/><rect x="34" y="-13.5" width="8" height="27" rx="4" fill="#5E584C"/><rect x="69" y="-18" width="8" height="36" rx="4" fill="#5E584C"/><rect x="98" y="-12" width="7" height="24" rx="3.5" fill="#FFFDF8"/></g><path d="M71 87 100 75 111 39" fill="none" stroke="#1B1915" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round"/><circle cx="112" cy="35" r="7.5" fill="#FFC524"/></g></svg>
-              <div className="copy"><h3>It warns you before it happens.<span className="tag">Planned</span></h3><p>You hear about a bad month while it's still cheap to fix.</p></div>
+              <div className="copy"><h3>It warns you before it happens.</h3><p>You hear about a bad month while it's still cheap to fix.</p></div>
               <div className="moment">
                 <div className="m-line" role="img" aria-label="A dotted line rising past what she pays, $99, to $400.">
                   <i className="pays"></i><span className="label">she pays $99</span>
@@ -192,7 +192,7 @@ export function Landing() {
               <li><b>Self-hosted</b>It runs on your server, on Postgres and Redis.</li>
               <li><b>Numbers, never conversations</b>It stores counts, durations, costs and outcome labels. No prompts, transcripts, recordings or message text.</li>
               <li><b>A Go collector you run <span className="tag">Planned</span></b>A small program on your side that sends your numbers to Meter.</li>
-              <li><b>Forecast model <span className="tag">Planned</span></b>The early warning above. It has to beat a plain if-statement to ship.</li>
+              <li><b>Forecast model</b>The early warning above. It had to beat a plain if-statement to ship, and on held-out synthetic customers it did.</li>
             </ul>
           </div>
         </section>

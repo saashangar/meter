@@ -30,6 +30,7 @@ import {
   buyerAdminPreview,
 } from '../api/generated/buyer/buyer';
 import { costMargins, costPrices } from '../api/generated/cost/cost';
+import { forecastForecasts, forecastRemoveWatch, forecastSetWatch } from '../api/generated/forecast/forecast';
 import type { MeterSource } from './source';
 
 /** Reads and writes through the Meter API, as the admin. */
@@ -69,6 +70,9 @@ export function apiSource(adminKey: () => string | null): MeterSource {
     undoPull: async (pullId) => (await brakeUndoPull(pullId, as())).data,
     settings: async () => (await brakeSettingsGet(as())).data,
     saveSettings: async (s) => (await brakeSettingsPut(s, as())).data,
+    forecasts: async (asOf) => (await forecastForecasts({ asOf }, as())).data,
+    setWatch: async (id, amount) => (await forecastSetWatch(id, { amount }, as())).data,
+    removeWatch: async (id) => (await forecastRemoveWatch(id, as())).data,
     buyerPreview: async (id) => (await buyerAdminPreview(id, as())).data,
     buyerLink: async (id) => (await buyerAdminLinkGet(id, as())).data,
     issueBuyerLink: async (id) => (await buyerAdminLinkIssue(id, as())).data,

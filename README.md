@@ -104,6 +104,8 @@ curl $API/invoices/<INVOICE_ID>/download -H "$KEY"
 | `GET /admin/customers/:id/levers`, `POST .../levers/:key` | admin | A customer's levers, and pulling one: Meter asks your app, signed |
 | `DELETE /admin/lever-pulls/:id` | admin | Undo a pull: Meter asks your app to put the value back |
 | `GET`/`PUT /admin/settings` | admin | The webhook URL for changes of state, and your name on the buyer page |
+| `GET /admin/forecasts?asOf=` | admin | Customers the model expects to cost far more than they pay by month end. Predictions. See [The forecast](#the-forecast) |
+| `GET`/`PUT`/`DELETE /admin/customers/:id/watch` | admin | Tell me when a customer's cost this month passes an amount: a webhook, once a month |
 | `POST`/`GET`/`DELETE /admin/customers/:id/buyer-link`, `GET .../buyer-view` | admin | Make, replace, check or revoke a customer's link, and see their page |
 | `GET /buyer` | buyer link | The customer's own month, with the token in `x-buyer-token`. No cost, margin or provider |
 | `POST /usage/billing/:customerId` | admin | Close the period. A waiting plan change starts with the new period |
@@ -285,6 +287,11 @@ customer's state:
 `{"type":"customer.state_changed","id","customer_id","customer_name","from","to","spent","at"}`.
 It retries from a queue until your app answers 2xx.
 
+A watch (`PUT /admin/customers/:id/watch`, or **Tell me if they pass** on a
+forecast) posts once a month, the first time that customer's cost passes the
+amount:
+`{"type":"customer.cost_passed","id","customer_id","customer_name","month","amount","spent","at"}`.
+
 ### Signing
 
 Every lever call and webhook carries
@@ -315,6 +322,121 @@ The name is resolved again at each call and the request goes to the address
 that was checked, so a name that changes its answer in between gets nowhere.
 To call your own app on a private network, name its host in
 `HOOK_PRIVATE_HOSTS`.
+
+## The forecast
+
+One question: *given this customer's costs so far this month, will the month
+cost far more than they pay?* "Far more" is at least 1.5 times the price.
+
+When the answer is yes, Needs you shows it before it happens: "Rina's Boutique
+will cost you $400 by month end", with what they pay, a small chart of where
+the month is heading, **Cap at $99** (asks first: the customer would feel it)
+and **Tell me if they pass $99** (a webhook). It is marked **Prediction**, and
+it is never counted in You keep. A customer already costing more than they pay
+gets the loss itself instead, as before.
+
+**Everything below was trained and measured on synthetic data.** No real
+customer's month went into it. The model has learned the shapes of
+`ml/meter_ml/synth.py`. Real usage will be lumpier, and the numbers here say
+nothing yet about how the model does on it. Retrain on real months before
+trusting them.
+
+### How it was judged
+
+- **Data.** 3,000 synthetic customers from a seeded generator. Each has an
+  agent kind (voice, chatbot, coding), a flat plan, and one of five
+  behaviours: steady, quiet, ramping, spiky, or quiet until it takes off late
+  in the month. Voice customers are quiet at weekends. 396 of the 3,000 end
+  the month at 1.5 times their price or more.
+- **What a forecast sees.** A snapshot on day N of the month: spend so far,
+  the pace, the last 7 days' pace, the last 3 days against the days before,
+  the day of the month, the price and the agent kind. Snapshots start on the
+  4th, with 3 whole days behind them, and stop once the loss has happened.
+- **Two baselines.** *Pace:* the month at the pace so far, against the price.
+  *Week:* this week against last week. Each is scored exactly like the
+  models.
+- **Two models.** Logistic regression, and gradient-boosted trees (120 trees,
+  depth 3).
+- **Split by customer.** In each of 5 folds, the models are trained on some
+  customers and tested on others, never on other days of the same customers.
+  A test asserts that no customer is on both sides.
+- **Same alert budget.** Every method flags exactly 10% of the test
+  customers, the ones it is surest about. A customer is flagged on the first
+  day their score reaches the method's threshold.
+- **What counts.** A losing customer flagged at least 7 days before the loss,
+  while it is still cheap to fix.
+- **A fresh check.** The shipped model, fitted on all 3,000, is scored once on
+  3,000 customers from another seed that were never looked at while it was
+  built.
+- **What ships.** The model ships only if it beats the best baseline on
+  week-early catches in both the folds and the fresh set, with precision no
+  lower. Otherwise the baseline ships.
+
+`make ml` printed:
+
+```
+Held-out customers (5 folds, split by customer):
+method                                 flagged  lost  precision  recall  ≥ a week early  median days early
+Baseline: month at the pace so far         300   195      65.0%   49.2%      155 ( 39%)                 20
+Baseline: this week vs last week           300   114      38.0%   28.8%       41 ( 10%)                  5
+Model: logistic regression                 300   169      56.3%   42.7%      158 ( 40%)                 22
+Model: boosted trees                       300   203      67.7%   51.3%      202 ( 51%)                 21
+
+Fresh customers (seed 2027, never seen while developing):
+method                                 flagged  lost  precision  recall  ≥ a week early  median days early
+Baseline: month at the pace so far         300   194      64.7%   47.0%      150 ( 36%)                 20
+Baseline: this week vs last week           300   126      42.0%   30.5%       33 (  8%)                  4
+Model: logistic regression                 300   177      59.0%   42.9%      167 ( 40%)                 22
+Model: boosted trees                       300   216      72.0%   52.3%      212 ( 51%)                 21
+```
+
+![Precision and early warnings for each method](docs/forecast-eval.png)
+
+**The boosted trees ship.** At the same budget, they warned 202 losing
+customers a week or more ahead, against the pace rule's 155 (212 against 150
+on the fresh set). Read the margins plainly:
+
+- **Precision is barely better:** 67.7% against 65.0% in the folds. About a
+  third of the trees' warnings are still about customers who end the month
+  fine. The real gain is in catching more losses early.
+- **The pace rule is a strong baseline.** It is one line of arithmetic, and
+  logistic regression did not beat it on precision. "This week vs last week"
+  was far behind.
+- **The first try lost.** Trained to predict "will lose" and scored on any
+  warning before the loss, the trees caught more losses (290 against 195),
+  but warned a median of 4 days ahead against the rule's 20. That is not the
+  promise on the landing. The target was changed to "will lose, and the loss
+  is at least a week away", all four methods were scored on week-early
+  catches, and the fresh seed was set aside to check the result once.
+
+### In the product
+
+- The model is exported to `core/src/forecast-model.json`: the trees, the
+  threshold and the evaluation. `core/src/forecast.ts` scores it in
+  TypeScript, so the API and the demo in your browser forecast with no Python.
+  `core/test/forecast.test.ts` holds the TypeScript scores to the Python ones
+  on 180 fixed snapshots.
+- A warning stands from the first day the model gives it, as the evaluation
+  counts it. The model learned to warn a week ahead, so its score falls as a
+  loss gets close, and the warning must not fall with it. It lapses when the
+  month, at the recent pace, no longer heads past the price.
+- Only customers on a flat plan are forecast. A price that grows with use
+  isn't the loss this model learned.
+- The projection, "will cost you $400", is the cost so far plus the last 7
+  days' pace for the rest of the month. It is arithmetic, not the model.
+- `GET /admin/forecasts?asOf=2026-12-10` gives the forecast as of the start of
+  a day, from the whole days before it.
+- The synthetic months have no setup costs. A big one-off early in the month,
+  such as a site re-read on the 1st, can draw a warning that lapses within
+  days.
+
+```sh
+make ml        # uv: synthetic data, both baselines, both models, the table, the chart, the model file
+make ml.test   # the generator, the baselines, the split, the export
+```
+
+`make ml` needs [uv](https://docs.astral.sh/uv/) and a laptop CPU, no GPU. It
+writes the same files every time.
 
 ## The buyer page
 
@@ -407,7 +529,7 @@ records what Meter sends, and an API that trusts it: `make up.test`, which runs
 Out of the box `HOOK_PRIVATE_HOSTS` is `none`: a self-hosted Meter calls no
 private address until you name one. If the stack
 was seeded from an older demo data set than this checkout, the parity test
-says so and stops. The browser tests use the seeded demo: the calculator, a losing customer, an action and its Undo, a customer's timeline, and the phone layout; the demo with no server, offline, across a reload and through Reset; and the landing with JavaScript off. One API test checks that the demo in the browser and the seeded API give every demo customer the same margins. Caps and the check are tested with concurrent requests at the edge of a cap; signing against the published snippet, with tampered and replayed requests; refused URLs on 127.0.0.1, 10.x, 169.254.169.254 and names that resolve inside; and the buyer's raw JSON for any cost key. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
+says so and stops. The browser tests use the seeded demo: the calculator, a losing customer, an action and its Undo, a customer's timeline, and the phone layout; the demo with no server, offline, across a reload and through Reset; and the landing with JavaScript off. One API test checks that the demo in the browser and the seeded API give every demo customer the same margins. Caps and the check are tested with concurrent requests at the edge of a cap; signing against the published snippet, with tampered and replayed requests; refused URLs on 127.0.0.1, 10.x, 169.254.169.254 and names that resolve inside; and the buyer's raw JSON for any cost key. The forecast is tested at every layer: pytest for the generator (seeded), the baselines, the split (no customer on both sides) and the export; TypeScript against the Python scores; the API with a climbing customer and a steady one; and the card in the demo and the console, with Cap, its Undo and a phone. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
 
 ## Current limits
 
@@ -420,6 +542,7 @@ says so and stops. The browser tests use the seeded demo: the calculator, a losi
 - TLS is left to a reverse proxy.
 - Caps count money or events over the calendar month. A cap on the messages within one chat isn't built.
 - The buyer page shows one month, the current one.
+- The forecast has only been trained and measured on synthetic customers, on flat plans.
 
 ## Stack
 
