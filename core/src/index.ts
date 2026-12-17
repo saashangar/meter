@@ -7,3 +7,5 @@ export * from './estimate';
 export * from './margins';
 export * from './demo';
 export * from './brake';
+export * from './forecast';
+export * from './demo-forecast';

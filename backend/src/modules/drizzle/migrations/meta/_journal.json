@@ -36,6 +36,13 @@
       "when": 1797522417312,
       "tag": "0004_brake",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797527628171,
+      "tag": "0005_forecast_watch",
+      "breakpoints": true
     }
   ]
 }

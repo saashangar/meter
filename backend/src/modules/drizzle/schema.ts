@@ -381,6 +381,41 @@ export const capChanges = createTable('cap_changes', {
   lastError: text('last_error'),
 });
 
+// ---------- the forecast's watch ----------
+
+// "Tell me if they pass $99": one amount per customer, checked as events arrive.
+export const costWatches = createTable('cost_watches', {
+  customerId: uuid('customer_id')
+    .primaryKey()
+    .references(() => customers.id, { onDelete: 'cascade' }),
+  amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+// A watch passed: once per customer and month, and sent to the founder's webhook.
+export const watchAlerts = createTable(
+  'watch_alerts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    month: text('month').notNull(),
+    amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+    spent: numeric('spent', { precision: 14, scale: 6 }).notNull(),
+    at: timestamp('at').defaultNow().notNull(),
+    deliveredAt: timestamp('delivered_at'),
+    attempts: integer('attempts').default(0).notNull(),
+    lastError: text('last_error'),
+  },
+  (table) => ({
+    customerMonth: uniqueIndex('watch_alerts_customer_month').on(
+      table.customerId,
+      table.month,
+    ),
+  }),
+);
+
 // ---------- levers ----------
 
 export const leverKeyEnum = pgEnum('lever_key', ['model', 'reread', 'pause']);

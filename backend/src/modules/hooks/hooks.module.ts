@@ -3,7 +3,12 @@ import { Injectable, Logger, Module } from '@nestjs/common';
 import { Job, Queue } from 'bull';
 import { eq, inArray } from 'drizzle-orm';
 import { DrizzleService } from '../drizzle/drizzle.service';
-import { capChanges, customers, settings } from '../drizzle/schema';
+import {
+  capChanges,
+  customers,
+  settings,
+  watchAlerts,
+} from '../drizzle/schema';
 import { deliver } from './deliver';
 import { parseHookUrl, resolveSafe, UnsafeUrlError } from './safe-url';
 
@@ -73,6 +78,19 @@ export class HooksService {
       },
     );
   }
+
+  /** A customer's cost this month passed the amount the founder is watching. */
+  async announceWatch(alertId: string) {
+    await this.queue.add(
+      'watch-passed',
+      { alertId },
+      {
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 5_000 },
+        removeOnComplete: true,
+      },
+    );
+  }
 }
 
 @Processor('hooks')
@@ -120,6 +138,47 @@ export class HooksProcessor {
     if (!result.ok) {
       this.logger.warn(
         `Webhook for change ${row.change.id} failed: ${result.error}`,
+      );
+      throw new Error(result.error);
+    }
+  }
+
+  @Process('watch-passed')
+  async watchPassed(job: Job<{ alertId: string }>) {
+    const [row] = await this.db.conn
+      .select({ alert: watchAlerts, customerName: customers.name })
+      .from(watchAlerts)
+      .innerJoin(customers, eq(customers.id, watchAlerts.customerId))
+      .where(eq(watchAlerts.id, job.data.alertId));
+    if (!row) return;
+    const url = await this.settingsRepo.get('hook_url');
+    const mark = (delivered: boolean, error?: string) =>
+      this.db.conn
+        .update(watchAlerts)
+        .set({
+          attempts: row.alert.attempts + 1,
+          deliveredAt: delivered ? new Date() : null,
+          lastError: error ?? null,
+        } as any)
+        .where(eq(watchAlerts.id, row.alert.id));
+    if (!url) {
+      await mark(false, 'No webhook URL is set');
+      return;
+    }
+    const result = await deliver(url, {
+      type: 'customer.cost_passed',
+      id: row.alert.id,
+      customer_id: row.alert.customerId,
+      customer_name: row.customerName,
+      month: row.alert.month,
+      amount: Number(row.alert.amount),
+      spent: Number(row.alert.spent),
+      at: row.alert.at.toISOString(),
+    });
+    await mark(result.ok, result.error);
+    if (!result.ok) {
+      this.logger.warn(
+        `Webhook for watch ${row.alert.id} failed: ${result.error}`,
       );
       throw new Error(result.error);
     }

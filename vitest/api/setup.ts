@@ -6,11 +6,12 @@ export async function founderWith(plan: {
   baseFee: number;
   includedUnits?: number;
   overageRate?: number;
+  kind?: string;
 }) {
   const agent = await call('POST', '/admin/agents', admin, {
     slug: unique('agent'),
     name: 'Test agent',
-    kind: 'voice',
+    kind: plan.kind ?? 'voice',
   });
   if (agent.status !== 201) throw new Error(`agent: ${agent.status} ${agent.text}`);
   const tier = plan.tier ?? 'BASIC';

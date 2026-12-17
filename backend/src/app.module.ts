@@ -21,6 +21,7 @@ import { CostModule } from './modules/cost/cost.module';
 import { ConsoleModule } from './modules/console/console.module';
 import { BrakeModule } from './modules/brake/brake.module';
 import { BuyerModule } from './modules/buyer/buyer';
+import { ForecastModule } from './modules/forecast/forecast.controller';
 import { ApiKeyGuard } from './auth/api-key.guard';
 
 @Module({
@@ -44,6 +45,7 @@ import { ApiKeyGuard } from './auth/api-key.guard';
     ConsoleModule,
     BrakeModule,
     BuyerModule,
+    ForecastModule,
     S3Module,
   ],
   controllers: [AppController],

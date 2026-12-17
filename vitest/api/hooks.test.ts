@@ -237,6 +237,30 @@ describe('webhook on a change of state', () => {
     }
   });
 
+  it('tells the founder once a month when a watched customer passes the amount', async () => {
+    expect((await call('PUT', '/admin/settings', admin, { hook_url: `${base}/hook` })).status).toBe(200);
+    const c = await founderWith({ baseFee: 99, kind: 'chatbot' });
+    const watch = await call('PUT', `/admin/customers/${c.customerId}/watch`, admin, { amount: 9 });
+    expect(watch.status).toBe(200);
+    expect(watch.data).toEqual({ customerId: c.customerId, amount: 9, passedAt: null });
+    const spend = (amount: number) =>
+      call('POST', '/usage', c.key, { event_id: unique('ev'), eventType: 'API_CALL', units: 1, cost_lines: [{ item: 'model', units: 1, amount }] });
+    await spend(5);
+    await spend(5);
+    await until((got) => got.some((g) => g.raw.includes(c.customerId)));
+    await spend(5);
+    // give a second webhook the time it would take, then count
+    await new Promise((r) => setTimeout(r, 1500));
+    const mine = (await received()).filter((g) => g.raw.includes(c.customerId));
+    expect(mine).toHaveLength(1);
+    const body = JSON.parse(mine[0].raw);
+    expect(body).toMatchObject({ type: 'customer.cost_passed', customer_id: c.customerId, month, amount: 9, spent: 10 });
+    expect(verifyMeter(mine[0].raw, mine[0].headers['x-meter-signature'], SECRET)).toBe(true);
+    expect((await call('GET', `/admin/customers/${c.customerId}/watch`, admin)).data.passedAt).not.toBeNull();
+    // Undo: stop watching
+    expect((await call('DELETE', `/admin/customers/${c.customerId}/watch`, admin)).data.amount).toBeNull();
+  });
+
   it('is not sent to a private URL even when the change happens', async () => {
     expect((await call('PUT', '/admin/settings', admin, { hook_url: 'http://169.254.169.254/' })).status).toBe(422);
     const { data } = await call('GET', '/admin/settings', admin);
