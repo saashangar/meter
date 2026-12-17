@@ -1,8 +1,7 @@
 {
-  "name": "server",
+  "name": "@eg/meter-backend",
   "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "description": "Meter API: ingest, cost, plans, invoices.",
   "private": true,
   "license": "MIT",
   "scripts": {
@@ -11,19 +10,17 @@
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest build --webpack --webpackPath webpack-hmr.config.js --watch",
-    "start:dev:repl": "nest start --watch -- --entryFile repl",
-    "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/src/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
-    "test": "jest --runInBand",
-    "test:watch": "jest --watch",
-    "test:cov": "jest --coverage",
-    "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "pnpm db:generate && drizzle-kit migrate",
-    "db:push": "pnpm db:generate && drizzle-kit push",
-    "db:studio": "npx drizzle-kit studio",
-    "seed": "nest start --entryFile seeder -- seed:usage-test"
+    "test": "pnpm test:unit && pnpm test:api",
+    "predev": "node ../scripts/free-port.mjs .env APP_PORT",
+    "dev": "nest build --webpack --webpackPath webpack-hmr.config.js --watch",
+    "test:unit": "jest test/unit",
+    "test:api": "jest --runInBand test/api",
+    "dev:db:generate": "drizzle-kit generate",
+    "dev:db:sync": "drizzle-kit generate && ts-node -r tsconfig-paths/register src/migrate.ts",
+    "dev:db:seed": "ts-node -r tsconfig-paths/register src/seeder.ts seed:demo",
+    "prod:db:migrate": "node dist/src/migrate"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.669.0",
@@ -40,7 +37,8 @@
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.33.0",
     "ioredis": "^5.4.1",
-    "nest-commander": "^3.17.0",
+    "meter-core": "link:../core",
+    "nest-commander": "3.17.0",
     "pdfkit": "^0.17.1",
     "pg": "^8.13.0",
     "reflect-metadata": "^0.2.2",
@@ -93,26 +91,8 @@
     "coverageDirectory": "coverage",
     "testEnvironment": "node",
     "moduleNameMapper": {
-      "^@app/utils(|/.*)$": "<rootDir>/libs/utils/src/$1"
+      "^@app/utils(|/.*)$": "<rootDir>/libs/utils/src/$1",
+      "^drizzle.config$": "<rootDir>/drizzle.config.ts"
     }
-  },
-  "pnpm": {
-    "ignoredBuiltDependencies": [
-      "@nestjs/core",
-      "@scarf/scarf",
-      "bufferutil",
-      "esbuild",
-      "msgpackr-extract",
-      "nice-napi"
-    ],
-    "onlyBuiltDependencies": [
-      "@nestjs/core",
-      "@scarf/scarf",
-      "bufferutil",
-      "esbuild",
-      "msgpackr-extract",
-      "nice-napi"
-    ]
-  },
-  "packageManager": "pnpm@10.10.0+sha512.d615db246fe70f25dcfea6d8d73dee782ce23e2245e3c4f6f888249fb568149318637dca73c2c5c8ef2a4ca0d5657fb9567188bfab47f566d1ee6ce987815c39"
+  }
 }

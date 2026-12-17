@@ -1,0 +1,19 @@
+{
+  "name": "@eg/meter-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Meter's math: plan pricing, price at a date, cost rollup, margin and cap state. No I/O.",
+  "license": "MIT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^4.0.16"
+  }
+}

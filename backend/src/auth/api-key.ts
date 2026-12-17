@@ -10,12 +10,12 @@ export const sameKey = (a: string, b: string) =>
   timingSafeEqual(Buffer.from(hashApiKey(a)), Buffer.from(hashApiKey(b)));
 
 export const LOCAL_ADMIN_KEY = 'local-admin-key';
-export const LOCAL_DEMO_KEY = 'local-demo-key';
 
 /** Refuse to run in production with missing or published local keys. */
 export function assertSafeKeys(env = process.env) {
+  if (!env.ADMIN_API_KEY) throw new Error('Set ADMIN_API_KEY');
   if (env.NODE_ENV !== 'production') return;
-  if (!env.ADMIN_API_KEY || env.ADMIN_API_KEY === LOCAL_ADMIN_KEY) {
+  if (env.ADMIN_API_KEY === LOCAL_ADMIN_KEY) {
     throw new Error('Set ADMIN_API_KEY to a private value in production');
   }
   if (env.SEED_DEMO !== 'false') {

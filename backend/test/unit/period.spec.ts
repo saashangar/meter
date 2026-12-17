@@ -1,4 +1,4 @@
-import { getNextPeriodEndDate } from '../src/modules/usage/period';
+import { getNextPeriodEndDate } from '../../src/modules/usage/period';
 
 const endOf = (start: string) =>
   getNextPeriodEndDate(new Date(start)).toISOString();

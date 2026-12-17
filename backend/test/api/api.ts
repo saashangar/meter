@@ -1,7 +1,13 @@
-// Calls the running server, which writes to the compose Postgres.
-const BASE = process.env.TEST_API_URL || 'http://127.0.0.1:8080/api/v1';
+// Calls a running backend, which writes to its Postgres. TEST_API_URL ends in /api/v1.
+function required(name: string) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable ${name}`);
+  return value;
+}
 
-export const admin = { 'x-admin-key': process.env.ADMIN_API_KEY as string };
+const BASE = required('TEST_API_URL');
+
+export const admin = { 'x-admin-key': required('ADMIN_API_KEY') };
 
 export async function call(
   method: string,

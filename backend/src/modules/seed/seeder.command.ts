@@ -3,8 +3,8 @@ import { Command, CommandRunner } from 'nest-commander';
 import { UsageTestSeeder } from './seder.tester';
 
 @Command({
-  name: 'seed:usage-test',
-  description: 'Seed test data for usage API',
+  name: 'seed:demo',
+  description: 'Seed plans, and demo data unless SEED_DEMO=false',
 })
 export class SeedUsageTestCommand extends CommandRunner {
   constructor(private readonly seeder: UsageTestSeeder) {

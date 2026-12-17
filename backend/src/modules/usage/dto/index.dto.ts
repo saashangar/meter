@@ -315,8 +315,11 @@ export class HealthCheckResponse {
   database: string;
 
   @ApiProperty({ example: 'connected' })
-  redis: string;
+  queue: string;
 
-  @ApiProperty({ example: 12345 })
-  uptime: number;
+  @ApiProperty({ example: 'connected' })
+  storage: string;
+
+  @ApiProperty({ example: '2026-12-17T14:00:00.000Z' })
+  timestamp: Date;
 }

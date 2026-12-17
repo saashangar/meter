@@ -1,0 +1,13 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// Runs against a running dashboard, which proxies /api to a running backend.
+const baseURL = process.env.TEST_WEB_URL;
+if (!baseURL) throw new Error('Missing required environment variable TEST_WEB_URL');
+
+export default defineConfig({
+  testDir: 'tests',
+  timeout: 30_000,
+  reporter: [['list']],
+  use: { baseURL },
+  projects: [{ name: 'desktop', use: { ...devices['Desktop Chrome'] } }],
+});

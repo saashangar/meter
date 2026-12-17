@@ -1,47 +1,42 @@
-# Usage metering for AI apps
+# Meter
 
-Send token and API-call events. The service meters them per customer, prices them against the customer's plan and produces an invoice.
-
-![The demo in live mode, showing metered usage and an issued invoice](docs/demo-live.png)
+Know which customer is costing you money. Meter records what each customer of your AI agents used, what it cost you and what you charged, and prices it against their plan.
 
 ## Quick start
 
 You need Docker with Compose v2.
 
 ```sh
-git clone https://github.com/kbtanvir/billing-tracker-system.git
-cd billing-tracker-system
+git clone https://github.com/saashangar/meter.git
+cd meter
 docker compose up --build -d --wait   # or: make up
 ```
 
 | What | Where |
 | --- | --- |
-| Demo | http://localhost:8082 |
-| Swagger UI | http://localhost:8081/docs |
-| Health check | http://localhost:8081/api/v1/healthcheck |
+| Dashboard | http://localhost:3181 |
+| Swagger UI | http://localhost:5180/docs |
+| Health check | http://localhost:5180/api/v1/healthcheck |
 
-The stack starts with three demo customers. The local keys are `local-demo-key` for the customer Atlas AI and `local-admin-key` for admin routes. Ports listen on localhost only.
+The stack starts seeded. The local keys are `local-demo-key` for the demo customer and `local-admin-key` for admin routes. Ports listen on localhost only.
 
 Stop with `make down`. Use `make down.v` to also delete the data.
 
-## Demo
+## Move the meter
 
-Open http://localhost:8082. It starts in **simulated mode**, where all data is made up in the browser.
+```sh
+curl -X POST http://localhost:5180/api/v1/usage -H 'x-api-key: local-demo-key' \
+  -H 'content-type: application/json' -d '{"event_id":"evt_1","eventType":"TOKENS","units":1420000}'
+curl http://localhost:5180/api/v1/usage/summary -H 'x-api-key: local-demo-key'
+```
 
-Switch to **live mode** and press Connect. Ingest, replay, quota and close cycle then call the local API, and the invoice shown is the one the service issued.
+The summary's `totalTokens` now includes the event. Send the same `event_id` again and the reply says `duplicate: true`; the total does not move.
 
 ## Try the API
 
 ```sh
-API=http://localhost:8081/api/v1
+API=http://localhost:5180/api/v1
 KEY='x-api-key: local-demo-key'
-
-# record usage; send it twice and the second reply says duplicate
-curl -X POST $API/usage -H "$KEY" -H 'content-type: application/json' \
-  -d '{"event_id":"evt_1","eventType":"TOKENS","units":1420000}'
-
-# current period and amount due
-curl $API/usage/summary -H "$KEY"
 
 # close the period (admin); the customerId is in the summary
 curl -X POST $API/usage/billing/<CUSTOMER_ID> -H 'x-admin-key: local-admin-key'
@@ -66,7 +61,7 @@ curl $API/invoices/<INVOICE_ID>/download -H "$KEY"
 
 ```mermaid
 flowchart LR
-    C[Your app or the demo] -->|REST + API key| A[NestJS API]
+    C[Your app or the dashboard] -->|REST + API key| A[NestJS API]
     A -->|events, totals, invoices| P[(Postgres)]
     A -->|invoice and report jobs| R[(Redis / Bull)]
     R -->|consume| W[Workers<br/>same Node process]
@@ -111,15 +106,13 @@ S3_SECRET_KEY=<secret-access-key>
 
 The compose file still starts the local storage container. It goes unused when `S3_ENDPOINT` points elsewhere.
 
-The deploy workflows in `.github/workflows` run only when triggered by hand.
-
 ## Tests
 
 ```sh
 make test
 ```
 
-Starts a throwaway copy of the stack, runs the tests and removes it. Pricing math and period dates have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
+Starts the stack, then runs the unit tests, the API tests and a browser smoke test against it. Pricing math and period dates have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
 
 ## Current limits
 

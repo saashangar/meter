@@ -1,4 +1,4 @@
-import { invoiceLinesFor, Plan, price } from '../src/modules/usage/pricing';
+import { invoiceLinesFor, Plan, price } from '../../src/modules/usage/pricing';
 
 const plan: Plan = {
   baseFee: '29.00',

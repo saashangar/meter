@@ -2,7 +2,8 @@
 import { Injectable } from '@nestjs/common';
 import { DrizzleService } from '../drizzle/drizzle.service';
 import { billingPlans } from '../drizzle/schema';
-import { hashApiKey, LOCAL_DEMO_KEY } from '../../auth/api-key';
+import { hashApiKey } from '../../auth/api-key';
+import { requireEnv } from '../../env';
 import { CustomerRepository } from '../usage/customers.repository';
 
 @Injectable()
@@ -55,10 +56,10 @@ export class UsageTestSeeder {
       });
 
       console.log('Billing plans upserted');
-      if (process.env.SEED_DEMO === 'false') return;
+      if (requireEnv('SEED_DEMO') === 'false') return;
 
       // 2. Demo customers. Local keys only; production refuses to seed them.
-      const key = process.env.DEMO_API_KEY || LOCAL_DEMO_KEY;
+      const key = requireEnv('DEMO_API_KEY');
       await this.addDemoCustomer('Atlas AI', 'BASIC', key);
       await this.addDemoCustomer('Draft Studio', 'BASIC', `${key}-draft`);
       await this.addDemoCustomer('Vector Labs', 'PRO', `${key}-vector`);

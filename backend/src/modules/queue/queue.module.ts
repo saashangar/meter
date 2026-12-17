@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bull';
 import { Global, Module } from '@nestjs/common';
 import Redis from 'ioredis';
+import { requireEnv, requirePort } from '../../env';
 import { QueueService } from './queue.service';
 import { UsageModule } from '../usage/usage.module';
 import { BillingProcessor, ReportProcessor } from './queue.processor';
@@ -10,8 +11,8 @@ import { BillingProcessor, ReportProcessor } from './queue.processor';
   imports: [
     BullModule.forRoot({
       redis: {
-        host: process.env.REDIS_HOST,
-        port: parseInt(process.env.REDIS_PORT, 10), // Fixed default Redis port
+        host: requireEnv('REDIS_HOST'),
+        port: requirePort('REDIS_PORT'),
       },
     }),
     BullModule.registerQueue(
@@ -30,8 +31,8 @@ import { BillingProcessor, ReportProcessor } from './queue.processor';
       provide: 'REDIS_CLIENT',
       useFactory: () => {
         return new Redis({
-          host: process.env.REDIS_HOST,
-          port: parseInt(process.env.REDIS_PORT, 10),
+          host: requireEnv('REDIS_HOST'),
+          port: requirePort('REDIS_PORT'),
         });
       },
     },

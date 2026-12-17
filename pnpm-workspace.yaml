@@ -1,0 +1,15 @@
+# This folder is a workspace of its own: run pnpm from here.
+packages:
+  - core
+  - backend
+  - dashboard
+  - vitest
+  - playwright
+
+onlyBuiltDependencies:
+  - '@nestjs/core'
+  - esbuild
+  - msgpackr-extract
+
+ignoredBuiltDependencies:
+  - '@scarf/scarf'

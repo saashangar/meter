@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { CustomerRepository } from '../modules/usage/customers.repository';
+import { requireEnv } from '../env';
 import { hashApiKey, sameKey } from './api-key';
 import { IS_ADMIN, IS_PUBLIC } from './decorators';
 
@@ -29,8 +30,8 @@ export class ApiKeyGuard implements CanActivate {
 
     if (flag(IS_ADMIN)) {
       const key = request.headers['x-admin-key'];
-      const expected = process.env.ADMIN_API_KEY;
-      if (expected && typeof key === 'string' && sameKey(key, expected)) {
+      const expected = requireEnv('ADMIN_API_KEY');
+      if (typeof key === 'string' && sameKey(key, expected)) {
         return true;
       }
       throw new UnauthorizedException('Missing or invalid admin key');
