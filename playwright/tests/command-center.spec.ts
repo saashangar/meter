@@ -1,59 +1,59 @@
 import { expect, test } from '@playwright/test';
 import { needOf, signedIn } from './auth';
 
-// Runs on the seeded demo: Koval Logistics is on a flat coding plan and loses
-// money every month. These tests change Koval and put it back, so they run in order.
+// Runs on the seeded demo: Doug's Dental is on Reception, pays $149 and his calls
+// cost $190. These tests change Doug and put him back, so they run in order.
 test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async ({ page }) => {
   await signedIn(page);
 });
 
-const koval = (page: import('@playwright/test').Page) => page.locator('#needs li', { hasText: 'Koval Logistics' });
+const doug = (page: import('@playwright/test').Page) => page.locator('#needs li', { hasText: "Doug's Dental" });
 
-test('Koval Logistics shows its loss first in Needs you', async ({ page }) => {
-  await page.goto('/#center');
+test("Doug's Dental shows his loss first in Needs you", async ({ page }) => {
+  await page.goto('/app/#center');
   const row = page.locator('#needs li.need').first();
-  await expect(row).toContainText('Koval Logistics');
+  await expect(row).toContainText("Doug's Dental");
   await expect(row).toHaveClass(/pulse/);
-  await expect(row.locator('.amt')).toHaveText(/−\$133/);
+  await expect(row.locator('.amt')).toHaveText(/−\$41/);
   await expect(page.locator('#agents')).toContainText('Patch');
   await expect(page.locator('#keepOdo')).toHaveAttribute('aria-label', /You keep \$/);
 });
 
 test('leave it for now folds into a line, and Undo brings it back, through the API', async ({ page, request }) => {
-  await page.goto('/#center');
-  await koval(page).getByRole('button', { name: 'Leave it for now' }).click();
-  await expect(koval(page)).toContainText('Left Koval Logistics for now');
-  expect((await needOf(request, 'Koval Logistics')).dismissalId).not.toBeNull();
+  await page.goto('/app/#center');
+  await doug(page).getByRole('button', { name: 'Leave it for now' }).click();
+  await expect(doug(page)).toContainText("Left Doug's Dental for now");
+  expect((await needOf(request, "Doug's Dental")).dismissalId).not.toBeNull();
 
   await page.reload();
-  await expect(koval(page)).toContainText('Left Koval Logistics for now');
-  await koval(page).getByRole('button', { name: 'Undo' }).click();
-  await expect(koval(page).getByRole('button', { name: 'Move to Scale' })).toBeVisible();
-  expect((await needOf(request, 'Koval Logistics')).dismissalId).toBeNull();
+  await expect(doug(page)).toContainText("Left Doug's Dental for now");
+  await doug(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(doug(page).getByRole('button', { name: 'Move to Reception Plus' })).toBeVisible();
+  expect((await needOf(request, "Doug's Dental")).dismissalId).toBeNull();
 });
 
 test('a plan change asks first, then Undo cancels it, through the API', async ({ page, request }) => {
-  await page.goto('/#center');
-  await koval(page).getByRole('button', { name: 'Move to Scale' }).click();
+  await page.goto('/app/#center');
+  await doug(page).getByRole('button', { name: 'Move to Reception Plus' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Koval Logistics will see this');
+  await expect(dialog).toContainText("Doug's Dental will see this");
   await dialog.getByRole('button', { name: 'Not now' }).click();
-  expect((await needOf(request, 'Koval Logistics')).nextPlan).toBeNull();
+  expect((await needOf(request, "Doug's Dental")).nextPlan).toBeNull();
 
-  await koval(page).getByRole('button', { name: 'Move to Scale' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Move to Scale' }).click();
-  await expect(koval(page)).toContainText('moves to Scale from their next period');
-  expect((await needOf(request, 'Koval Logistics')).nextPlan).toMatchObject({ tier: 'SCALE' });
+  await doug(page).getByRole('button', { name: 'Move to Reception Plus' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Move to Reception Plus' }).click();
+  await expect(doug(page)).toContainText('moves to Reception Plus from their next period');
+  expect((await needOf(request, "Doug's Dental")).nextPlan).toMatchObject({ tier: 'PLUS' });
 
-  await koval(page).getByRole('button', { name: 'Undo' }).click();
-  await expect(koval(page).getByRole('button', { name: 'Move to Scale' })).toBeVisible();
-  expect((await needOf(request, 'Koval Logistics')).nextPlan).toBeNull();
+  await doug(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(doug(page).getByRole('button', { name: 'Move to Reception Plus' })).toBeVisible();
+  expect((await needOf(request, "Doug's Dental")).nextPlan).toBeNull();
 });
 
 test("search opens a customer's timeline with cost lines", async ({ page }) => {
-  await page.goto('/#center');
+  await page.goto('/app/#center');
   await page.getByRole('combobox', { name: 'Find a customer' }).fill('doug');
   await expect(page.getByRole('option', { name: /Doug's Dental/ })).toBeVisible();
   await page.getByRole('combobox', { name: 'Find a customer' }).press('Enter');
@@ -72,7 +72,7 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('the command center panels do not overlap', async ({ page }) => {
-    await page.goto('/#center');
+    await page.goto('/app/#center');
     await expect(page.locator('#needs li').first()).toBeVisible();
     const boxes = await page.evaluate(() =>
       ['#top', 'section.meter', '.receipt', '.work > section:first-child', '.work > section:last-child']

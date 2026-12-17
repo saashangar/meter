@@ -14,13 +14,17 @@ docker compose up --build -d --wait   # or: make up
 
 | What | Where |
 | --- | --- |
-| Dashboard | http://localhost:3181 |
+| Landing page | http://localhost:3181 |
+| Demo, no server needed | http://localhost:3181/demo/ |
+| Dashboard | http://localhost:3181/app/ |
 | Swagger UI | http://localhost:5180/docs |
 | Health check | http://localhost:5180/api/v1/healthcheck |
 
 The stack starts seeded. The local keys are `local-demo-key` for the demo customer and `local-admin-key` for admin routes. Ports listen on localhost only.
 
-The dashboard opens on a calculator that works before anything is connected. Sign in with the admin key (the server's `ADMIN_API_KEY`) to reach the command center: what you keep this month, the customers losing you money with what you can do about each, your agents, and every customer's month, event by event. The key stays in that browser tab; there are no user accounts.
+The site has three pages. `/` is the landing page, rendered to HTML at build time so it reads in full without JavaScript, with `llms.txt` beside it. `/demo/` is the whole dashboard on made-up data kept in your browser: it never calls the API, and Reset starts it over. `/app/` is your own Meter: it opens on a calculator that works before anything is connected. Sign in with the admin key (the server's `ADMIN_API_KEY`) to reach the command center: what you keep this month, the customers losing you money with what you can do about each, your agents, and every customer's month, event by event. The key stays in that browser tab; there are no user accounts.
+
+The demo and the seeded backend tell the same story from one data set (`core/src/demo.ts`): Doug's Dental pays $149 a month and his 312 calls cost $190, so he loses you $41 and sits on top of Needs you. The site builds to static files; only `/app/` needs the API. Set `SITE_URL` for the landing's canonical and link-preview tags. `pnpm shots` retakes the site's pictures from the running demo.
 
 Stop with `make down`. Use `make down.v` to also delete the data.
 
@@ -154,7 +158,7 @@ The compose file still starts the local storage container. It goes unused when `
 make test
 ```
 
-Starts the stack, then runs the unit tests, the API tests and the browser tests against it. The browser tests use the seeded demo: the calculator, a losing customer, an action and its Undo, a customer's timeline, and the phone layout. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
+Starts the stack, then runs the unit tests, the API tests and the browser tests against it. The browser tests use the seeded demo: the calculator, a losing customer, an action and its Undo, a customer's timeline, and the phone layout; the demo with no server, offline, across a reload and through Reset; and the landing with JavaScript off. One API test checks that the demo in the browser and the seeded API give every demo customer the same margins. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
 
 ## Current limits
 

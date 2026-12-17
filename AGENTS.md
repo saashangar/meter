@@ -8,9 +8,9 @@ first change.
 
 | folder | what | package |
 | --- | --- | --- |
-| `core/` | Pure TypeScript: plan pricing, price at a date, cost rollup, margin, cap state. No I/O. | `@eg/meter-core` |
+| `core/` | Pure TypeScript: plan pricing, price at a date, cost rollup, margin, cap state, and the demo data set. No I/O. | `@eg/meter-core` |
 | `backend/` | NestJS API on Postgres (Drizzle) and Redis (Bull). | `@eg/meter-backend` |
-| `dashboard/` | Vite + React + TypeScript. Calls the API on the same origin under `/api`. Screens read through one `MeterSource` (`src/data/`): `api` talks to the backend, `browser` will keep a seeded demo in the browser. | `@eg/meter-dashboard` |
+| `dashboard/` | Vite + React + TypeScript. Calls the API on the same origin under `/api`. Three pages: the landing at `/` (prerendered at build), the demo at `/demo/` and the console at `/app/`. Screens read through one `MeterSource` (`src/data/`): `api` talks to the backend, `browser` keeps the seeded demo in the browser. | `@eg/meter-dashboard` |
 | `vitest/` | API tests against a running backend and its Postgres. | `@eg/meter-vitest` |
 | `playwright/` | Browser tests against a running dashboard. | `@eg/meter-playwright` |
 
@@ -47,6 +47,7 @@ pnpm db:sync     # generate a migration from the schema, then migrate (dev only)
 pnpm db:seed     # plans, and demo agents and customers
 pnpm dev         # backend on 5180 and dashboard on 3181, both reloading
 pnpm gen         # regenerate the dashboard's API client from the running backend
+pnpm shots       # retake the site's pictures from the running demo (web on 3181)
 ```
 
 Stop the compose `api` and `web` services first (`docker compose stop api web`),
@@ -90,5 +91,8 @@ These each cost real rework when skipped. None is a style preference.
 - **Past numbers don't move.** A cost line keeps the price it was costed at and
   that price's date. Changing a price adds a row with a new effective date.
 - **API tests run against a real backend and Postgres.** No mocks.
+- **One demo data set.** The backend seed and the in-browser demo both read
+  `core/src/demo.ts`. Change the story there, and the landing's numbers with it:
+  `core/test/demo.test.ts` holds them to the page.
 - **The buyer never sees cost or margin.** Anything a founder's customer can
   read is stripped of cost, margin and providers on the server.

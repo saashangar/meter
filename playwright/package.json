@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "shots": "playwright test --config playwright.pictures.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.50.0"

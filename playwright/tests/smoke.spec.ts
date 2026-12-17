@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { adminKey } from './auth';
 
 test('the calculator works before anything is connected', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/app/');
   await expect(page.getByRole('heading', { name: 'What are you selling?' })).toBeVisible();
   const keep = page.locator('#calcOdo');
   await expect(keep).toHaveAttribute('aria-label', /You keep \$[\d,]+ every month/);
@@ -14,7 +14,7 @@ test('the calculator works before anything is connected', async ({ page }) => {
 });
 
 test('signs in with the admin key, and only that key', async ({ page }) => {
-  await page.goto('/#center');
+  await page.goto('/app/#center');
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await page.getByLabel('Admin key').fill('not-the-key');
   await page.getByRole('button', { name: 'Sign in' }).click();
