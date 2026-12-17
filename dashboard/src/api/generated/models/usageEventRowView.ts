@@ -17,4 +17,8 @@ export interface UsageEventRowView {
   timestamp: string;
   /** @nullable */
   invoiceId: string | null;
+  /** @nullable */
+  durationMs: number | null;
+  /** @nullable */
+  traceId: string | null;
 }

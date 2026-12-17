@@ -1,0 +1,11 @@
+/* What the dashboard adds on top of meter.css */
+.receipt li b.cost{color:var(--ink)}
+.receipt .blank{padding:28px 20px;color:var(--soft);font-size:14px}
+.menu button.coming{color:var(--soft);cursor:default}
+.menu button.coming:hover{background:none;transform:none}
+.menu button.coming .chip{margin-left:auto;font-size:12px;padding:3px 9px}
+.cust-head .seg{margin-left:auto}
+.tbl-wrap{overflow-x:auto}
+.rows-tbl button.link{text-decoration:underline;text-underline-offset:3px;font-weight:500;text-align:left}
+.signin .err,.form .err{color:var(--loss);font-size:14px}
+.needs .more-needs{list-style:none;display:flex;justify-content:center}

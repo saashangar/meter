@@ -9,5 +9,11 @@ export default defineConfig({
   timeout: 30_000,
   reporter: [['list']],
   use: { baseURL },
-  projects: [{ name: 'desktop', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'desktop',
+      // the pulse on the worst row never settles; reduced motion lets clicks land
+      use: { ...devices['Desktop Chrome'], contextOptions: { reducedMotion: 'reduce' } },
+    },
+  ],
 });

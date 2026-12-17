@@ -19,6 +19,10 @@ export interface UsageEventView {
   timestamp: string;
   /** @nullable */
   invoiceId: string | null;
+  /** @nullable */
+  durationMs: number | null;
+  /** @nullable */
+  traceId: string | null;
   /** True when this event_id was already recorded */
   duplicate: boolean;
   cost: CostRollupView;

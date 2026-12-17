@@ -1,0 +1,305 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AgentMarginView, FeedItemView, MarginsView, NeedView, NeedsView } from '../api/generated/models';
+import { useSource } from '../data/context';
+import { andList, money, monthName, thisMonth } from '../lib/format';
+import { go } from '../lib/route';
+import { didWhat, tierName, workNoun } from '../lib/words';
+import { DroidOffDuty } from '../ui/droid';
+import { Icon, kindIcon, kindName } from '../ui/icons';
+import { Odo } from '../ui/Odo';
+import { DialogHead, useOverlay } from '../ui/overlay';
+
+const POLL_MS = 8000;
+// the biggest losses first; the rest wait behind one button
+const SHOWN = 5;
+const cents = (d: number) => Math.round(d * 100);
+
+export function Center() {
+  const source = useSource();
+  const overlay = useOverlay();
+  const month = thisMonth();
+  const [margins, setMargins] = useState<MarginsView | null>(null);
+  const [needs, setNeeds] = useState<NeedsView | null>(null);
+  const [feed, setFeed] = useState<FeedItemView[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [back, setBack] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const [m, n, f] = await Promise.all([source.margins(month), source.needs(month), source.feed(7)]);
+      setMargins(m);
+      setNeeds(n);
+      setFeed(f);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [source, month]);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(() => !document.hidden && load(), POLL_MS);
+    return () => clearInterval(t);
+  }, [load]);
+
+  // one click, then fold into a line with Undo; the server holds the state
+  const act = async (id: string, run: () => Promise<unknown>, done: string, undo = false) => {
+    setBusy(id);
+    try {
+      await run();
+      await load();
+      overlay.toast(done);
+      if (undo) setBack(id);
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>(`[data-need="${id}"] button`)?.focus({ preventScroll: true }),
+      );
+    } catch {
+      overlay.toast('That did not go through. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const askPlan = (n: NeedView) => {
+    const next = n.suggestedPlan!;
+    overlay.open(`Move ${n.customerName} to ${next.name ?? tierName(next.tier)}`, (close) => (
+      <>
+        <DialogHead title={`Move ${n.customerName} to ${next.name ?? tierName(next.tier)}?`} close={close} />
+        <div className="felt">
+          <div><Icon name="eye" /><span>{n.customerName} will see this. Their bill changes from their next period.</span></div>
+          <div><Icon name="lock" /><span>This month stays at {money(n.charged)} on {tierName(n.plan)}. Nothing already counted moves.</span></div>
+          <div><Icon name="trend" /><span>On {next.name ?? tierName(next.tier)}, this month's {workNoun(n.agentKind)} would come to {money(next.charged)}. They cost you {money(n.cost)}.</span></div>
+        </div>
+        <div className="acts">
+          <button className="btn" onClick={close} data-autofocus>Not now</button>
+          <button
+            className="btn dark"
+            id="ok"
+            onClick={() => {
+              close();
+              act(n.customerId, () => source.changePlan(n.customerId, next.id), `${n.customerName} moves to ${next.name ?? tierName(next.tier)} next period`);
+            }}
+          >
+            <Icon name="tag" />Move to {next.name ?? tierName(next.tier)}
+          </button>
+        </div>
+      </>
+    ));
+  };
+
+  const agents = (margins?.agents ?? []).filter((a) => a.customers > 0);
+  const total = agents.reduce((s, a) => s + cents(a.keep), 0);
+  const made = agents.reduce((s, a) => s + cents(a.charged), 0);
+  const cost = agents.reduce((s, a) => s + cents(a.cost), 0);
+  const list = needs?.needs ?? [];
+  const open = list.filter((n) => !n.dismissalId && !n.nextPlan);
+  const done = list.filter((n) => n.dismissalId || n.nextPlan);
+
+  const openRows = (only?: AgentMarginView) =>
+    overlay.open('Where it comes from', (close) => (
+      <Rows margins={margins!} only={only} close={close} />
+    ));
+
+  return (
+    <main className="page" id="v-center">
+      <div className="hero">
+        <section className="meter" aria-label="You keep">
+          <div className="meter-head">
+            <h2>You keep</h2>
+            <span className="when">{monthName(month)} so far</span>
+            <Lamp value={margins ? total : null} />
+          </div>
+          <Odo id="keepOdo" cents={margins ? total : null} label={(m) => `You keep ${m}. See where it comes from.`} onClick={() => margins && openRows()} />
+          <div className="meter-foot">
+            <button onClick={() => margins && openRows()}><span>You made</span><b id="f-made">{money(made / 100, false)}</b></button>
+            <button onClick={() => margins && openRows()}><span>It cost</span><b id="f-cost">{money(cost / 100, false)}</b></button>
+            <button className="open-rows" onClick={() => margins && openRows()}><Icon name="rows" /><span>Where it comes from</span></button>
+          </div>
+        </section>
+        <Receipt feed={feed} />
+      </div>
+      {failed && <p className="note" role="alert"><Icon name="alert" /><span>Can't reach the Meter API. Retrying.</span></p>}
+      <div className="work">
+        <section>
+          <div className="sec-head">
+            <h2>Needs you</h2>
+            {open.length > 0 && <span className="count" id="count">{open.length}</span>}
+          </div>
+          {needs && !open.length && (
+            <div className="clear" id="clear">
+              <DroidOffDuty />
+              <h3>Nothing needs you</h3>
+              <p>{andList(agents.slice(0, 3).map((a) => a.agentName)) || 'Your agents'} {agents.length === 1 ? 'is' : 'are'} on the road. If a customer starts costing you money, they'll show up here first.</p>
+            </div>
+          )}
+          <ul className="needs" id="needs">
+            {(all ? open : open.slice(0, SHOWN)).map((n, i) => (
+              <li key={n.customerId} data-need={n.customerId} className={`need${i === 0 ? ' pulse' : ''}${back === n.customerId ? ' back' : ''}`}>
+                <div className="body">
+                  <span className="face"><Icon name={kindIcon(n.agentKind)} /></span>
+                  <h3>{n.customerName}</h3>
+                  <span className="amt"><span className="sr">losing </span>{money(-n.loss, false)}</span>
+                  <p>
+                    {n.agentName} works for them on {tierName(n.plan)}. They pay {money(n.charged)} and their {workNoun(n.agentKind)} have cost you {money(n.cost)} this month.
+                    {n.suggestedPlan && ` On ${n.suggestedPlan.name ?? tierName(n.suggestedPlan.tier)} they'd pay ${money(n.suggestedPlan.charged)}.`}
+                  </p>
+                  <div className="acts">
+                    {n.suggestedPlan && (
+                      <button className="btn dark" disabled={busy === n.customerId} onClick={() => askPlan(n)}>
+                        <Icon name="tag" />Move to {n.suggestedPlan.name ?? tierName(n.suggestedPlan.tier)}
+                      </button>
+                    )}
+                    <button className="btn quiet" onClick={() => go(`c/${n.customerId}`)}><Icon name="clock" />See their month</button>
+                    <button
+                      className="btn icon quiet"
+                      aria-label="Leave it for now"
+                      title="Leave it for now"
+                      disabled={busy === n.customerId}
+                      onClick={() => act(n.customerId, () => source.leaveForNow(n.customerId, month), `Left ${n.customerName} for now`)}
+                    >
+                      <Icon name="x" />
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+            {!all && open.length > SHOWN && (
+              <li className="more-needs">
+                <button className="btn quiet" onClick={() => setAll(true)}>
+                  <Icon name="down" />{open.length - SHOWN} more losing you less
+                </button>
+              </li>
+            )}
+            {done.map((n) => (
+              <li key={n.customerId} data-need={n.customerId} className="need done">
+                <div className="line">
+                  <Icon name={n.nextPlan ? 'tag' : 'x'} />
+                  <span>
+                    {n.nextPlan
+                      ? `${n.customerName} moves to ${n.nextPlan.name ?? tierName(n.nextPlan.tier)} from their next period.`
+                      : `Left ${n.customerName} for now. Back here next month if they still cost you more than they pay.`}
+                  </span>
+                  <button
+                    className="btn"
+                    disabled={busy === n.customerId}
+                    onClick={() =>
+                      act(
+                        n.customerId,
+                        () => (n.nextPlan ? source.cancelPlanChange(n.customerId) : source.undoLeave(n.dismissalId!)),
+                        n.nextPlan ? 'Plan change cancelled' : `${n.customerName} is back in Needs you`,
+                        true,
+                      )
+                    }
+                  >
+                    <Icon name="undo" />Undo
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <div className="sec-head"><h2>Your agents</h2></div>
+          <ul className="agents" id="agents">
+            {agents.map((a) => (
+              <li key={a.agentId}>
+                <button data-agent={a.agentId} onClick={() => openRows(a)}>
+                  <span className="face" role="img" aria-label={kindName(a.kind)} title={kindName(a.kind)}><Icon name={kindIcon(a.kind)} /></span>
+                  <span><b className="name">{a.agentName}</b><small className="n">{a.customers} {a.customers === 1 ? 'customer' : 'customers'}</small></span>
+                  <span className={`keep${a.keep < 0 ? ' loss' : ''}`}><b>{money(Math.abs(a.keep), false)}</b><small>{a.keep < 0 ? 'you lose' : 'you keep'}</small></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="priced">{monthName(month)} events, each costed at the provider price in force on its day.</p>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+/** Green for a moment when the total rises, red when it falls. */
+function Lamp({ value }: { value: number | null }) {
+  const last = useRef<number | null>(null);
+  const [state, setState] = useState('');
+  useEffect(() => {
+    if (value === null) return;
+    if (last.current !== null && value !== last.current) {
+      setState(value > last.current ? ' up' : ' down');
+      const t = setTimeout(() => setState(''), 700);
+      last.current = value;
+      return () => clearTimeout(t);
+    }
+    last.current = value;
+  }, [value]);
+  return <span className={`lamp${state}`} id="lamp" aria-hidden="true" />;
+}
+
+/** The latest events, printed onto a till roll as they come in. */
+function Receipt({ feed }: { feed: FeedItemView[] }) {
+  const seen = useRef<Set<string> | null>(null);
+  const ol = useRef<HTMLOListElement>(null);
+  const fresh = seen.current ? feed.filter((e) => !seen.current!.has(e.id)).map((e) => e.id) : [];
+  useEffect(() => {
+    if (fresh.length && ol.current) {
+      ol.current.classList.remove('push');
+      void ol.current.offsetWidth;
+      ol.current.classList.add('push');
+    }
+    if (feed.length) seen.current = new Set(feed.map((e) => e.id));
+  });
+  return (
+    <aside className="receipt" aria-label="Just now">
+      <div className="roll">
+        <div className="paper">
+          {feed.length ? (
+            <ol id="feed" ref={ol}>
+              {feed.map((e) => (
+                <li key={e.id} className={fresh.includes(e.id) ? 'new' : ''}>
+                  <span className="ic"><Icon name={kindIcon(e.agentKind)} /></span>
+                  <span>{e.agentName} {didWhat(e.agentKind, e.outcome)} for {e.customerName}</span>
+                  <b className="cost">{money(-e.cost)}</b>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="blank">Calls, chats and runs print here as they happen.</p>
+          )}
+        </div>
+      </div>
+      <div className="slot" aria-hidden="true" />
+    </aside>
+  );
+}
+
+/** Every number behind the meter, by agent, or one agent's customers. */
+function Rows({ margins, only, close }: { margins: MarginsView; only?: AgentMarginView; close: () => void }) {
+  const keep = (k: number) => <td className={k < 0 ? 'loss' : ''}>{money(k)}</td>;
+  return (
+    <>
+      <DialogHead title={only ? `${only.agentName}'s customers` : 'Where it comes from'} close={close} />
+      <div className="tbl-wrap">
+        <table className="rows-tbl">
+          <thead><tr><th>{only ? 'Customer' : 'Agent'}</th><th>You made</th><th>Setup</th><th>Running</th><th>You keep</th></tr></thead>
+          <tbody>
+            {only
+              ? margins.customers.filter((c) => c.agentId === only.agentId).sort((a, b) => a.keep - b.keep).map((c) => (
+                  <tr key={c.customerId}>
+                    <td><button className="link" onClick={() => { close(); go(`c/${c.customerId}`); }}>{c.customerName}</button></td>
+                    <td>{money(c.charged, false)}</td><td>{money(c.setupCost, false)}</td><td>{money(c.runningCost, false)}</td>{keep(c.keep)}
+                  </tr>
+                ))
+              : margins.agents.filter((a) => a.customers > 0).map((a) => (
+                  <tr key={a.agentId}>
+                    <td>{a.agentName}</td><td>{money(a.charged, false)}</td><td>{money(a.setupCost, false)}</td><td>{money(a.runningCost, false)}</td>{keep(a.keep)}
+                  </tr>
+                ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="stamp">Each event is costed at the provider price in force on its day. Made, setup and running are rounded to the dollar.</p>
+    </>
+  );
+}

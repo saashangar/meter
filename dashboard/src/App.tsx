@@ -1,22 +1,45 @@
-import { useEffect, useState } from 'react';
-import { appHealthCheck } from './api/generated/health/health';
+import { useMemo } from 'react';
+import { apiSource } from './data/api';
+import { SourceContext } from './data/context';
+import { go, useRoute } from './lib/route';
+import { session } from './lib/session';
+import { Calculator } from './screens/Calculator';
+import { Center } from './screens/Center';
+import { Customer } from './screens/Customer';
+import { MonthEnd } from './screens/MonthEnd';
+import { Prices } from './screens/Prices';
+import { SignIn } from './screens/SignIn';
+import { Sprite } from './ui/icons';
+import { OverlayProvider } from './ui/overlay';
+import { Top } from './ui/Top';
 
-type Status = 'checking' | 'up' | 'down';
+// Screens that need the admin key; the calculator and sign in don't.
+const LOCKED = new Set(['center', 'c', 'month', 'prices']);
 
-/** A placeholder until the command center lands: it proves the page boots and reaches /api. */
 export function App() {
-  const [status, setStatus] = useState<Status>('checking');
-  useEffect(() => {
-    appHealthCheck().then(
-      () => setStatus('up'),
-      () => setStatus('down'),
-    );
-  }, []);
+  const route = useRoute();
+  const source = useMemo(() => apiSource(session.key), []);
+  const signedIn = !!session.key();
+
+  let name = route.name || (signedIn ? 'center' : 'calc');
+  if (LOCKED.has(name) && !signedIn) name = 'signin';
+  if (!['calc', 'signin', ...LOCKED].includes(name) || (name === 'c' && !route.id)) {
+    name = signedIn ? 'center' : 'calc';
+    queueMicrotask(() => go(name));
+  }
+
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: 48 }}>
-      <h1>Meter</h1>
-      <p>Know which customer is costing you money.</p>
-      <p data-testid="api-status">API: {status}</p>
-    </main>
+    <SourceContext.Provider value={source}>
+      <OverlayProvider>
+        <Sprite />
+        {name !== 'signin' && <Top here={name} signedIn={signedIn} />}
+        {name === 'calc' && <Calculator signedIn={signedIn} />}
+        {name === 'signin' && <SignIn />}
+        {name === 'center' && <Center />}
+        {name === 'c' && <Customer id={route.id!} key={route.id} />}
+        {name === 'month' && <MonthEnd />}
+        {name === 'prices' && <Prices />}
+      </OverlayProvider>
+    </SourceContext.Provider>
   );
 }

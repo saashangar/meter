@@ -10,7 +10,7 @@ first change.
 | --- | --- | --- |
 | `core/` | Pure TypeScript: plan pricing, price at a date, cost rollup, margin, cap state. No I/O. | `@eg/meter-core` |
 | `backend/` | NestJS API on Postgres (Drizzle) and Redis (Bull). | `@eg/meter-backend` |
-| `dashboard/` | Vite + React + TypeScript. Calls the API on the same origin under `/api`. | `@eg/meter-dashboard` |
+| `dashboard/` | Vite + React + TypeScript. Calls the API on the same origin under `/api`. Screens read through one `MeterSource` (`src/data/`): `api` talks to the backend, `browser` will keep a seeded demo in the browser. | `@eg/meter-dashboard` |
 | `vitest/` | API tests against a running backend and its Postgres. | `@eg/meter-vitest` |
 | `playwright/` | Browser tests against a running dashboard. | `@eg/meter-playwright` |
 
@@ -36,7 +36,7 @@ pnpm install
 docker compose up --build -d --wait   # the whole stack, seeded: web 3181, api 5180
 pnpm test                             # core and backend unit tests
 pnpm test:api                         # API tests against the backend on 5180
-pnpm test:e2e                         # browser smoke test against the web on 3181
+pnpm test:e2e                         # browser tests against the seeded web on 3181
 ```
 
 Developing outside Docker:

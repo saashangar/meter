@@ -19,6 +19,10 @@ export interface EventDetailView {
   timestamp: string;
   /** @nullable */
   invoiceId: string | null;
+  /** @nullable */
+  durationMs: number | null;
+  /** @nullable */
+  traceId: string | null;
   customerId: string;
   agentId: string;
   /** One total, opening into costLines */

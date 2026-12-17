@@ -13,10 +13,11 @@ export class ApiError extends Error {
 }
 
 export async function meterFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: { 'content-type': 'application/json', ...init.headers },
-  });
+  // one header set, case-insensitive: two spellings of content-type would join
+  // into "application/json, application/json", which no body parser accepts
+  const headers = new Headers(init.headers);
+  if (!headers.has('content-type')) headers.set('content-type', 'application/json');
+  const response = await fetch(url, { ...init, headers });
   const body: unknown = response.headers.get('content-type')?.includes('json')
     ? await response.json()
     : await response.text();

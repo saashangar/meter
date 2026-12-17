@@ -18,5 +18,9 @@ export interface CreateUsageEventDto {
   outcome?: CreateUsageEventDtoOutcome;
   /** When it happened. Defaults to when it arrives. Prices are taken at this time. */
   timestamp?: string;
+  /** How long the call, chat or run took, in milliseconds */
+  duration_ms?: number;
+  /** Your id for this run, to find it in your own logs. An id, not text. */
+  trace_id?: string;
   cost_lines?: CostLineDto[];
 }

@@ -24,7 +24,7 @@ jobs:
         run: docker compose up --build -d --wait
       - name: API tests against the running backend
         run: pnpm test:api
-      - name: Browser smoke test
+      - name: Browser tests
         run: |
           pnpm --filter @eg/meter-playwright exec playwright install --with-deps chromium
           pnpm test:e2e

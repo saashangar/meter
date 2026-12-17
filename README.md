@@ -20,6 +20,8 @@ docker compose up --build -d --wait   # or: make up
 
 The stack starts seeded. The local keys are `local-demo-key` for the demo customer and `local-admin-key` for admin routes. Ports listen on localhost only.
 
+The dashboard opens on a calculator that works before anything is connected. Sign in with the admin key (the server's `ADMIN_API_KEY`) to reach the command center: what you keep this month, the customers losing you money with what you can do about each, your agents, and every customer's month, event by event. The key stays in that browser tab; there are no user accounts.
+
 Stop with `make down`. Use `make down.v` to also delete the data.
 
 ## Move the meter
@@ -52,6 +54,8 @@ curl "http://localhost:5180/api/v1/admin/margins?month=$(date -u +%Y-%m)" -H 'x-
 | `units` | optional | What the customer's plan bills for (minutes, chats, tokens) |
 | `outcome` | optional | `booked`, `resolved`, `failed` or `none` (default) |
 | `timestamp` | optional | When it happened; prices are taken at this time. Defaults to arrival |
+| `duration_ms` | optional | How long the call, chat or run took |
+| `trace_id` | optional | Your id for the run, to find it in your own logs. Letters, digits and `_ . : -` only, so no text fits |
 | `cost_lines` | optional | Up to 20 of `{item, kind?, units?, amount?}`. `kind` is `running` (default) or `setup`. Give `amount` in dollars, or `units` to be costed with the item's price |
 
 An event needs `units`, `cost_lines` or both. Meter stores numbers and labels only: any field it does not know is refused with 422, so prompts, transcripts and message text have nowhere to go.
@@ -83,7 +87,14 @@ curl $API/invoices/<INVOICE_ID>/download -H "$KEY"
 | `POST /admin/prices`, `GET /admin/prices` | admin | Provider prices from a date. Adding one never changes lines already costed |
 | `GET /admin/events/:id` | admin | One event: its cost total and the lines behind it |
 | `GET /admin/margins?month=YYYY-MM` | admin | Charged, setup cost, running cost and what you keep, per customer and per agent, with who is losing you money |
-| `POST /usage/billing/:customerId` | admin | Close the period |
+| `GET /admin/needs?month=` | admin | Customers losing you money, biggest first, each with a plan of the same agent that would cover more |
+| `POST /admin/needs/dismissals`, `DELETE .../:id` | admin | Leave a customer out of Needs you for a month, and undo it |
+| `POST /admin/customers/:id/plan-change`, `GET`, `DELETE` | admin | Move a customer to another plan from their next period, see it, cancel it. The open period keeps its price |
+| `GET /admin/customers/:id/timeline?month=` | admin | A customer's month: what they pay, cost and leave you, and each event with its cost lines |
+| `GET /admin/feed?limit=` | admin | The latest events across every agent, with their cost |
+| `GET /admin/provider-bills/:month`, `PUT ...` | admin | Enter what your providers billed for a month and see how far Meter's cost total is from it |
+| `GET /admin/whoami` | admin | Check an admin key |
+| `POST /usage/billing/:customerId` | admin | Close the period. A waiting plan change starts with the new period |
 | `DELETE /usage/:customerId` | admin | Delete the open period's events and their cost lines. Invoices, reports and their files stay |
 
 ## Architecture
@@ -143,7 +154,7 @@ The compose file still starts the local storage container. It goes unused when `
 make test
 ```
 
-Starts the stack, then runs the unit tests, the API tests and a browser smoke test against it. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
+Starts the stack, then runs the unit tests, the API tests and the browser tests against it. The browser tests use the seeded demo: the calculator, a losing customer, an action and its Undo, a customer's timeline, and the phone layout. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
 
 ## Current limits
 
@@ -151,7 +162,7 @@ Starts the stack, then runs the unit tests, the API tests and a browser smoke te
 - Events count toward the period that is open when they arrive, whatever their `timestamp`. Monthly margins go by `timestamp`.
 - No payment provider is connected.
 - One key per customer, with no rotation or revocation.
-- Plans can be added but not yet changed.
+- Plans can be added but not edited. A customer can be moved to another plan from their next period.
 - Workers run inside the API process.
 - TLS is left to a reverse proxy.
 
