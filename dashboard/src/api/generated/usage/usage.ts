@@ -6,9 +6,15 @@
  * OpenAPI spec version: 1.0
  */
 import type {
+  CloseBillingView,
   CreateUsageEventDto,
+  DeleteUsageView,
   ReportRequestBodyDto,
-  UsageQueryUsageEventsParams
+  ReportView,
+  UsageEventRowView,
+  UsageEventView,
+  UsageListParams,
+  UsageSummaryView
 } from '../models';
 
 import { meterFetch } from '../../../lib/fetcher';
@@ -39,19 +45,24 @@ const jsonRequestOptions = <Method extends string>(method: Method, body: unknown
   body: JSON.stringify(body),
 });
 
-export type usageCreateUsageEventResponse201 = {
-  data: void
+export type usageRecordResponse200 = {
+  data: UsageEventView
+  status: 200
+}
+
+export type usageRecordResponse201 = {
+  data: UsageEventView
   status: 201
 }
 
-export type usageCreateUsageEventResponseSuccess = (usageCreateUsageEventResponse201) & {
+export type usageRecordResponseSuccess = (usageRecordResponse200 | usageRecordResponse201) & {
   headers: Headers;
 };
 ;
 
-export type usageCreateUsageEventResponse = (usageCreateUsageEventResponseSuccess)
+export type usageRecordResponse = (usageRecordResponseSuccess)
 
-export const getUsageCreateUsageEventUrl = () => {
+export const getUsageRecordUrl = () => {
 
 
 
@@ -60,11 +71,12 @@ export const getUsageCreateUsageEventUrl = () => {
 }
 
 /**
- * @summary Submit a usage event (201 new, 200 duplicate event_id)
+ * Idempotent on event_id per customer, cost lines included: a replay returns what was first recorded and changes nothing. 422 for a field the API does not know, or a line with units and no price in force at the event time.
+ * @summary Record a usage event with its cost lines (201 new, 200 replay)
  */
-export const usageCreateUsageEvent = async (createUsageEventDto: CreateUsageEventDto, options?: Parameters<typeof meterFetch>[1]): Promise<usageCreateUsageEventResponse> => {
+export const usageRecord = async (createUsageEventDto: CreateUsageEventDto, options?: Parameters<typeof meterFetch>[1]): Promise<usageRecordResponse> => {
 
-  return meterFetch<usageCreateUsageEventResponse>(getUsageCreateUsageEventUrl(),
+  return meterFetch<usageRecordResponse>(getUsageRecordUrl(),
   {
     ...options,
     ...jsonRequestOptions('POST', createUsageEventDto, options?.headers)
@@ -72,19 +84,19 @@ export const usageCreateUsageEvent = async (createUsageEventDto: CreateUsageEven
 );}
 
 
-export type usageQueryUsageEventsResponse200 = {
-  data: void
+export type usageListResponse200 = {
+  data: UsageEventRowView[]
   status: 200
 }
 
-export type usageQueryUsageEventsResponseSuccess = (usageQueryUsageEventsResponse200) & {
+export type usageListResponseSuccess = (usageListResponse200) & {
   headers: Headers;
 };
 ;
 
-export type usageQueryUsageEventsResponse = (usageQueryUsageEventsResponseSuccess)
+export type usageListResponse = (usageListResponseSuccess)
 
-export const getUsageQueryUsageEventsUrl = (params?: UsageQueryUsageEventsParams,) => {
+export const getUsageListUrl = (params?: UsageListParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -102,9 +114,9 @@ export const getUsageQueryUsageEventsUrl = (params?: UsageQueryUsageEventsParams
 /**
  * @summary Query usage events
  */
-export const usageQueryUsageEvents = async (params?: UsageQueryUsageEventsParams, options?: Parameters<typeof meterFetch>[1]): Promise<usageQueryUsageEventsResponse> => {
+export const usageList = async (params?: UsageListParams, options?: Parameters<typeof meterFetch>[1]): Promise<usageListResponse> => {
 
-  return meterFetch<usageQueryUsageEventsResponse>(getUsageQueryUsageEventsUrl(params),
+  return meterFetch<usageListResponse>(getUsageListUrl(params),
   {
     ...options,
     method: 'GET'
@@ -114,19 +126,19 @@ export const usageQueryUsageEvents = async (params?: UsageQueryUsageEventsParams
 );}
 
 
-export type usageGetSummaryResponse200 = {
-  data: void
+export type usageSummaryResponse200 = {
+  data: UsageSummaryView
   status: 200
 }
 
-export type usageGetSummaryResponseSuccess = (usageGetSummaryResponse200) & {
+export type usageSummaryResponseSuccess = (usageSummaryResponse200) & {
   headers: Headers;
 };
 ;
 
-export type usageGetSummaryResponse = (usageGetSummaryResponseSuccess)
+export type usageSummaryResponse = (usageSummaryResponseSuccess)
 
-export const getUsageGetSummaryUrl = () => {
+export const getUsageSummaryUrl = () => {
 
 
 
@@ -137,9 +149,9 @@ export const getUsageGetSummaryUrl = () => {
 /**
  * @summary Current period usage and amount due
  */
-export const usageGetSummary = async ( options?: Parameters<typeof meterFetch>[1]): Promise<usageGetSummaryResponse> => {
+export const usageSummary = async ( options?: Parameters<typeof meterFetch>[1]): Promise<usageSummaryResponse> => {
 
-  return meterFetch<usageGetSummaryResponse>(getUsageGetSummaryUrl(),
+  return meterFetch<usageSummaryResponse>(getUsageSummaryUrl(),
   {
     ...options,
     method: 'GET'
@@ -150,7 +162,7 @@ export const usageGetSummary = async ( options?: Parameters<typeof meterFetch>[1
 
 
 export type usageGenerateReportResponse202 = {
-  data: void
+  data: ReportView
   status: 202
 }
 
@@ -183,7 +195,7 @@ export const usageGenerateReport = async (reportRequestBodyDto: ReportRequestBod
 
 
 export type usageGetReportResponse200 = {
-  data: void
+  data: ReportView
   status: 200
 }
 
@@ -217,12 +229,22 @@ export const usageGetReport = async (reportId: string, options?: Parameters<type
 );}
 
 
-export type usageDownloadReportResponse200 = {
-  data: void
+export type usageDownloadReportResponse200TextCsv = {
+  data: Blob
   status: 200
 }
 
-export type usageDownloadReportResponseSuccess = (usageDownloadReportResponse200) & {
+export type usageDownloadReportResponse200ApplicationJson = {
+  data: Blob
+  status: 200
+}
+
+export type usageDownloadReportResponse200ApplicationPdf = {
+  data: Blob
+  status: 200
+}
+
+export type usageDownloadReportResponseSuccess = (usageDownloadReportResponse200TextCsv | usageDownloadReportResponse200ApplicationJson | usageDownloadReportResponse200ApplicationPdf) & {
   headers: Headers;
 };
 ;
@@ -252,19 +274,19 @@ export const usageDownloadReport = async (reportId: string, options?: Parameters
 );}
 
 
-export type usageResetUsageResponse200 = {
-  data: void
+export type usageResetResponse200 = {
+  data: DeleteUsageView
   status: 200
 }
 
-export type usageResetUsageResponseSuccess = (usageResetUsageResponse200) & {
+export type usageResetResponseSuccess = (usageResetResponse200) & {
   headers: Headers;
 };
 ;
 
-export type usageResetUsageResponse = (usageResetUsageResponseSuccess)
+export type usageResetResponse = (usageResetResponseSuccess)
 
-export const getUsageResetUsageUrl = (customerId: string,) => {
+export const getUsageResetUrl = (customerId: string,) => {
 
 
 
@@ -273,12 +295,12 @@ export const getUsageResetUsageUrl = (customerId: string,) => {
 }
 
 /**
- * Deletes events not yet on an invoice and zeroes the open totals. Billed events, invoices, reports and their files stay.
+ * Deletes events not yet on an invoice, with their cost lines. Billed events, invoices, reports and their files stay.
  * @summary Delete open-period usage; invoices are kept (admin)
  */
-export const usageResetUsage = async (customerId: string, options?: Parameters<typeof meterFetch>[1]): Promise<usageResetUsageResponse> => {
+export const usageReset = async (customerId: string, options?: Parameters<typeof meterFetch>[1]): Promise<usageResetResponse> => {
 
-  return meterFetch<usageResetUsageResponse>(getUsageResetUsageUrl(customerId),
+  return meterFetch<usageResetResponse>(getUsageResetUrl(customerId),
   {
     ...options,
     method: 'DELETE'
@@ -288,19 +310,19 @@ export const usageResetUsage = async (customerId: string, options?: Parameters<t
 );}
 
 
-export type usageProcessBillingResponse202 = {
-  data: void
+export type usageClosePeriodResponse202 = {
+  data: CloseBillingView
   status: 202
 }
 
-export type usageProcessBillingResponseSuccess = (usageProcessBillingResponse202) & {
+export type usageClosePeriodResponseSuccess = (usageClosePeriodResponse202) & {
   headers: Headers;
 };
 ;
 
-export type usageProcessBillingResponse = (usageProcessBillingResponseSuccess)
+export type usageClosePeriodResponse = (usageClosePeriodResponseSuccess)
 
-export const getUsageProcessBillingUrl = (customerId: string,) => {
+export const getUsageClosePeriodUrl = (customerId: string,) => {
 
 
 
@@ -311,9 +333,9 @@ export const getUsageProcessBillingUrl = (customerId: string,) => {
 /**
  * @summary Close the billing period (admin)
  */
-export const usageProcessBilling = async (customerId: string, options?: Parameters<typeof meterFetch>[1]): Promise<usageProcessBillingResponse> => {
+export const usageClosePeriod = async (customerId: string, options?: Parameters<typeof meterFetch>[1]): Promise<usageClosePeriodResponse> => {
 
-  return meterFetch<usageProcessBillingResponse>(getUsageProcessBillingUrl(customerId),
+  return meterFetch<usageClosePeriodResponse>(getUsageClosePeriodUrl(customerId),
   {
     ...options,
     method: 'POST'

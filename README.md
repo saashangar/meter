@@ -24,13 +24,37 @@ Stop with `make down`. Use `make down.v` to also delete the data.
 
 ## Move the meter
 
+One voice call of 4.5 minutes, with what it cost you in four lines:
+
 ```sh
 curl -X POST http://localhost:5180/api/v1/usage -H 'x-api-key: local-demo-key' \
-  -H 'content-type: application/json' -d '{"event_id":"evt_1","eventType":"TOKENS","units":1420000}'
-curl http://localhost:5180/api/v1/usage/summary -H 'x-api-key: local-demo-key'
+  -H 'content-type: application/json' -d '{
+    "event_id": "call_1", "eventType": "COMPUTE", "units": 4.5, "outcome": "booked",
+    "cost_lines": [
+      {"item": "telephony", "units": 4.5}, {"item": "speech_to_text", "units": 4.5},
+      {"item": "voice_model", "units": 4.5}, {"item": "text_to_speech", "units": 4.5}
+    ]}'
 ```
 
-The summary's `totalTokens` now includes the event. Send the same `event_id` again and the reply says `duplicate: true`; the total does not move.
+The reply carries one total, `cost.total: 0.52065`, and the four lines behind it, each with the unit price it used and the date that price took effect. Send the same `event_id` again and the reply says `duplicate: true`: nothing is counted twice, cost lines included.
+
+```sh
+# what each customer and agent was charged, cost and left you this month
+curl "http://localhost:5180/api/v1/admin/margins?month=$(date -u +%Y-%m)" -H 'x-admin-key: local-admin-key'
+```
+
+### The event, field by field (`POST /api/v1/usage`, contract v1)
+
+| Field | | |
+| --- | --- | --- |
+| `event_id` | required | Your idempotency key, unique per customer |
+| `eventType` | required | `API_CALL`, `STORAGE`, `DATA_TRANSFER`, `COMPUTE` or `TOKENS` |
+| `units` | optional | What the customer's plan bills for (minutes, chats, tokens) |
+| `outcome` | optional | `booked`, `resolved`, `failed` or `none` (default) |
+| `timestamp` | optional | When it happened; prices are taken at this time. Defaults to arrival |
+| `cost_lines` | optional | Up to 20 of `{item, kind?, units?, amount?}`. `kind` is `running` (default) or `setup`. Give `amount` in dollars, or `units` to be costed with the item's price |
+
+An event needs `units`, `cost_lines` or both. Meter stores numbers and labels only: any field it does not know is refused with 422, so prompts, transcripts and message text have nowhere to go.
 
 ## Try the API
 
@@ -49,13 +73,18 @@ curl $API/invoices/<INVOICE_ID>/download -H "$KEY"
 
 | Route | Key | Purpose |
 | --- | --- | --- |
-| `POST /usage` | customer | Record an event: `API_CALL`, `STORAGE`, `DATA_TRANSFER`, `COMPUTE` or `TOKENS` |
+| `POST /usage` | customer | Record an event with its cost lines and outcome |
 | `GET /usage`, `GET /usage/summary` | customer | Events, and the open period with its price |
 | `POST /usage/reports`, `GET /usage/reports/:id`, `.../download` | customer | CSV, JSON or PDF usage report |
 | `GET /invoices`, `GET /invoices/:id`, `.../download` | customer | Invoices |
-| `POST /admin/customers`, `GET /admin/customers` | admin | Create a customer (the key is shown once) and list them |
+| `POST /admin/customers`, `GET /admin/customers` | admin | Create a customer on one agent's plan (the key is shown once) and list them |
+| `POST /admin/agents`, `GET /admin/agents` | admin | The agents you sell, each with a kind |
+| `POST /admin/agents/:id/plans`, `GET ...` | admin | An agent's plans: monthly, pay as you go, or both |
+| `POST /admin/prices`, `GET /admin/prices` | admin | Provider prices from a date. Adding one never changes lines already costed |
+| `GET /admin/events/:id` | admin | One event: its cost total and the lines behind it |
+| `GET /admin/margins?month=YYYY-MM` | admin | Charged, setup cost, running cost and what you keep, per customer and per agent, with who is losing you money |
 | `POST /usage/billing/:customerId` | admin | Close the period |
-| `DELETE /usage/:customerId` | admin | Delete the open period's events and zero its totals. Invoices, reports and their files stay |
+| `DELETE /usage/:customerId` | admin | Delete the open period's events and their cost lines. Invoices, reports and their files stay |
 
 ## Architecture
 
@@ -72,11 +101,13 @@ flowchart LR
 
 ## Design decisions
 
-- **Ingest is idempotent in the database.** `event_id` is unique per customer through an index, so retries from the sender are safe even when they race. The event insert and the running total share one transaction. A replay returns 200 with `duplicate: true`.
-- **Running totals next to the event log.** Reading the bill does not scan events. The price is a row lock per customer during ingest.
+- **Ingest is idempotent in the database.** `event_id` is unique per customer through an index, so retries from the sender are safe even when they race. The event and its cost lines are written in one transaction. A replay returns 200 with `duplicate: true` and what was first recorded.
+- **No running total.** Totals are summed from events when read and when a period closes, so a busy customer's events never queue on one row lock.
+- **Past costs don't move.** A cost line stores the price it was costed at and that price's date. A price change adds a row with a new effective date.
+- **Agents are a dimension.** One install serves one founder; customers and plans belong to an agent. Customers created without an agent join the default agent.
 - **Closing a period is two steps.** One transaction snapshots the totals and the plan prices into a pending invoice and claims its events. A queue worker then writes the line items and the file. The worker is safe to repeat, retries on failure, and unissued invoices are queued again on boot.
 - **Periods are calendar months in UTC.** A period ends at the last millisecond of the month it starts in, and the next one starts right after it. A new customer's first period starts at signup.
-- **Money is computed with integers.** Each invoice line is rounded half up to cents, and the total is the sum of the lines.
+- **Money is computed with integers**, in `core/`, which the API and the dashboard share. Each invoice line is rounded half up to cents, and the total is the sum of the lines. Costs keep six decimals.
 - **Keys, not user ids.** The customer comes from the API key, never from the request. Keys are stored as SHA-256 hashes, which suits long random keys. Every route is protected unless marked public. Admin routes take a separate key from the environment.
 - **Plain S3 for files.** Only basic bucket and object calls are used. Objects stay private and downloads go through the API.
 
@@ -112,15 +143,15 @@ The compose file still starts the local storage container. It goes unused when `
 make test
 ```
 
-Starts the stack, then runs the unit tests, the API tests and a browser smoke test against it. Pricing math and period dates have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
+Starts the stack, then runs the unit tests, the API tests and a browser smoke test against it. Pricing, cost and cap math, and period dates, have unit tests. Duplicate rejection, auth, closing a period and deleting usage are tested over HTTP against the running service and its Postgres.
 
 ## Current limits
 
 - Periods are closed by an admin call. There is no scheduler. An early close dates the invoice to the month end, and later usage goes to the next month's period. Every close bills the full base fee.
-- Events count toward the period that is open when they arrive.
+- Events count toward the period that is open when they arrive, whatever their `timestamp`. Monthly margins go by `timestamp`.
 - No payment provider is connected.
 - One key per customer, with no rotation or revocation.
-- Plans are defined in the seed script, which rewrites them on boot.
+- Plans can be added but not yet changed.
 - Workers run inside the API process.
 - TLS is left to a reverse proxy.
 

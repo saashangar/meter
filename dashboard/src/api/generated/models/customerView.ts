@@ -6,4 +6,10 @@
  * OpenAPI spec version: 1.0
  */
 
-export type CreateUsageEventDtoMetadata = { [key: string]: unknown };
+export interface CustomerView {
+  id: string;
+  name: string;
+  /** Tier of the customer's plan */
+  plan: string;
+  agentId: string;
+}

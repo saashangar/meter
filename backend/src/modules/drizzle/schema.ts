@@ -13,20 +13,6 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 
-// Enums
-export const pricingTierEnum = pgEnum('pricing_tier', [
-  'FREE',
-  'BASIC',
-  'PRO',
-  'ENTERPRISE',
-]);
-// export const reportStatusEnum = pgEnum('report_status', [
-//   'PENDING',
-//   'PROCESSING',
-//   'COMPLETED',
-//   'FAILED',
-// ]);
-// export const reportFormatEnum = pgEnum('report_format', ['PDF', 'CSV', 'JSON']);
 export const usageEventTypeEnum = pgEnum('usage_event_type', [
   'API_CALL',
   'STORAGE',
@@ -35,13 +21,46 @@ export const usageEventTypeEnum = pgEnum('usage_event_type', [
   'TOKENS',
 ]);
 
+export const agentKindEnum = pgEnum('agent_kind', [
+  'voice',
+  'chatbot',
+  'image',
+  'coding',
+  'support',
+  'other',
+]);
+// setup: making the agent ready (docs embedded, pages re-read).
+// running: serving customers (calls, chats, images, runs).
+export const costKindEnum = pgEnum('cost_kind', ['setup', 'running']);
+export const outcomeEnum = pgEnum('outcome', [
+  'booked',
+  'resolved',
+  'failed',
+  'none',
+]);
+
 export const createTable = pgTableCreator((name) => `${name}`);
+
+// One agent the founder sells (a voice agent, a chatbot). Customers and plans
+// belong to an agent.
+export const agents = createTable('agents', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  slug: text('slug').notNull().unique(),
+  name: text('name').notNull(),
+  kind: agentKindEnum('kind').notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+});
 
 // A customer organisation. It authenticates with an API key, stored hashed.
 export const customers = createTable('customers', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
-  plan: pricingTierEnum('plan').notNull(),
+  agentId: uuid('agent_id')
+    .notNull()
+    .references(() => agents.id, { onDelete: 'cascade' }),
+  planId: uuid('plan_id')
+    .notNull()
+    .references(() => billingPlans.id),
   apiKeyHash: text('api_key_hash').notNull().unique(),
   createdAt: timestamp('created_at').defaultNow(),
 });
@@ -61,6 +80,7 @@ export const usageEvents = createTable(
     timestamp: timestamp('timestamp').defaultNow(),
     metadata: jsonb('metadata'),
     serviceId: text('service_id'),
+    outcome: outcomeEnum('outcome').notNull().default('none'),
     // set when the period holding this event is closed
     invoiceId: uuid('invoice_id'),
   },
@@ -72,7 +92,9 @@ export const usageEvents = createTable(
   }),
 );
 
-// User Usage Summary (Materialized view alternative)
+// The customer's open billing period. Totals are not kept here: they are
+// summed from the events at read and at close, so ingest never waits on a
+// per-customer row lock.
 export const customerUsageSummaries = createTable('usage_summaries', {
   customerId: uuid('customer_id')
     .primaryKey()
@@ -81,31 +103,86 @@ export const customerUsageSummaries = createTable('usage_summaries', {
     }),
   currentPeriodStart: timestamp('current_period_start').notNull(),
   currentPeriodEnd: timestamp('current_period_end').notNull(),
-  totalUnits: numeric('total_units', { precision: 15, scale: 2 }).notNull(),
-  totalTokens: numeric('total_tokens', { precision: 20, scale: 0 })
-    .notNull()
-    .default('0'),
   lastUpdated: timestamp('last_updated').$onUpdate(() => new Date()),
 });
 
 // Billing Plans
-export const billingPlans = createTable('billing_plans', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name'),
-  tier: pricingTierEnum('tier').unique(),
-  description: text('description'),
-  baseFee: numeric('base_fee', { precision: 10, scale: 2 }),
-  includedUnits: integer('included_units'),
-  overageRate: numeric('overage_rate', { precision: 10, scale: 4 }),
-  includedTokens: integer('included_tokens').notNull().default(0),
-  tokenOveragePerMillion: numeric('token_overage_per_million', {
-    precision: 10,
-    scale: 4,
-  })
-    .notNull()
-    .default('0'),
-  isActive: boolean('is_active'),
-});
+export const billingPlans = createTable(
+  'billing_plans',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    name: text('name'),
+    // the plan's key within its agent, e.g. BASIC
+    tier: text('tier').notNull(),
+    description: text('description'),
+    baseFee: numeric('base_fee', { precision: 10, scale: 2 }),
+    includedUnits: integer('included_units'),
+    overageRate: numeric('overage_rate', { precision: 10, scale: 4 }),
+    includedTokens: integer('included_tokens').notNull().default(0),
+    tokenOveragePerMillion: numeric('token_overage_per_million', {
+      precision: 10,
+      scale: 4,
+    })
+      .notNull()
+      .default('0'),
+    isActive: boolean('is_active'),
+  },
+  (table) => ({
+    tierPerAgent: uniqueIndex('billing_plans_agent_tier').on(
+      table.agentId,
+      table.tier,
+    ),
+  }),
+);
+
+// A unit price for a cost item, in force from effectiveFrom until a later
+// row for the same item. Rows are added, never changed, so past costs stay.
+export const prices = createTable(
+  'prices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    item: text('item').notNull(),
+    unit: text('unit').notNull(),
+    unitPrice: numeric('unit_price', { precision: 18, scale: 9 }).notNull(),
+    effectiveFrom: timestamp('effective_from').notNull(),
+    createdAt: timestamp('created_at').defaultNow(),
+  },
+  (table) => ({
+    itemFrom: uniqueIndex('prices_item_effective_from').on(
+      table.item,
+      table.effectiveFrom,
+    ),
+  }),
+);
+
+// What one event cost the founder, one row per provider charge. The price
+// and its date are copied in when the line is costed.
+export const costLines = createTable(
+  'cost_lines',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    usageEventId: uuid('usage_event_id')
+      .notNull()
+      .references(() => usageEvents.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    item: text('item').notNull(),
+    kind: costKindEnum('kind').notNull(),
+    units: numeric('units', { precision: 20, scale: 6 }),
+    amount: numeric('amount', { precision: 18, scale: 6 }).notNull(),
+    priceId: uuid('price_id').references(() => prices.id),
+    unitPrice: numeric('unit_price', { precision: 18, scale: 9 }),
+    priceEffectiveFrom: timestamp('price_effective_from'),
+  },
+  (table) => ({
+    position: uniqueIndex('cost_lines_event_position').on(
+      table.usageEventId,
+      table.position,
+    ),
+  }),
+);
 
 export const reports = createTable('reports', {
   id: uuid('id').primaryKey().defaultRandom(),

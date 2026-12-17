@@ -6,7 +6,9 @@
  * OpenAPI spec version: 1.0
  */
 import type {
-  CreateCustomerDto
+  CreateCustomerDto,
+  CreatedCustomerView,
+  CustomerView
 } from '../models';
 
 import { meterFetch } from '../../../lib/fetcher';
@@ -32,7 +34,7 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
 };
 
 export type adminListResponse200 = {
-  data: void
+  data: CustomerView[]
   status: 200
 }
 
@@ -67,7 +69,7 @@ export const adminList = async ( options?: Parameters<typeof meterFetch>[1]): Pr
 
 
 export type adminCreateResponse201 = {
-  data: void
+  data: CreatedCustomerView
   status: 201
 }
 

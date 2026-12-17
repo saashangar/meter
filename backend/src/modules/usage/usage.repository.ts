@@ -1,11 +1,24 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, between, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  between,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  sql,
+} from 'drizzle-orm';
 import { DrizzleService } from '../drizzle/drizzle.service';
 import {
   billingPlans,
+  costLines,
+  customers,
+  customerUsageSummaries,
+  prices,
   reports,
   usageEvents,
-  customerUsageSummaries,
 } from '../drizzle/schema';
 import {
   CreateUsageEventDto,
@@ -13,8 +26,12 @@ import {
   ReportStatusEntity,
   UsageQuery,
 } from './dto/index.dto';
-import { getNextPeriodEndDate } from './period';
-import { price } from './pricing';
+import { Plan, price } from './pricing';
+
+export type NewCostLine = Omit<
+  typeof costLines.$inferInsert,
+  'id' | 'usageEventId'
+>;
 
 @Injectable()
 export class UsageRepository {
@@ -34,32 +51,28 @@ export class UsageRepository {
 
   // ========== Usage Events ==========
   /**
-   * Records an event and adds it to the running total in one transaction.
-   * A replayed event_id changes nothing.
+   * Records an event and its cost lines in one transaction. A replayed
+   * event_id changes nothing and returns what was first recorded, lines
+   * included. Nothing per customer is updated, so concurrent ingest for one
+   * customer never queues on a row lock.
    */
-  async createUsageEvent(customerId: string, dto: CreateUsageEventDto) {
+  async createUsageEvent(
+    customerId: string,
+    dto: CreateUsageEventDto,
+    at: Date,
+    lines: NewCostLine[],
+  ) {
     return await this.db.conn.transaction(async (tx) => {
-      const now = new Date();
-      await tx
-        .insert(customerUsageSummaries)
-        .values({
-          customerId,
-          totalUnits: '0',
-          currentPeriodStart: now,
-          currentPeriodEnd: getNextPeriodEndDate(now),
-        })
-        .onConflictDoNothing();
-
       const [inserted] = await tx
         .insert(usageEvents)
         .values({
           customerId,
           eventId: dto.event_id,
           eventType: dto.eventType,
-          units: dto.units.toString(),
-          metadata: dto.metadata,
-          serviceId: dto.serviceId,
-          // drizzle's insert types are unreliable with strictNullChecks off
+          units: (dto.units ?? 0).toString(),
+          outcome: dto.outcome ?? 'none',
+          timestamp: at,
+          // drizzle's insert types drop nullable columns with strictNullChecks off
         } as any)
         .onConflictDoNothing({
           target: [usageEvents.customerId, usageEvents.eventId],
@@ -67,6 +80,7 @@ export class UsageRepository {
         .returning();
 
       if (!inserted) {
+        // the first write has committed: a conflicting insert waits for it
         const [existing] = await tx
           .select()
           .from(usageEvents)
@@ -76,24 +90,52 @@ export class UsageRepository {
               eq(usageEvents.eventId, dto.event_id),
             ),
           );
-        return { ...existing, duplicate: true };
+        const recorded = await tx
+          .select()
+          .from(costLines)
+          .where(eq(costLines.usageEventId, existing.id));
+        return { event: existing, lines: recorded, duplicate: true };
       }
 
-      // tokens are priced per million and totalled apart from other units
-      const column =
-        inserted.eventType === 'TOKENS'
-          ? customerUsageSummaries.totalTokens
-          : customerUsageSummaries.totalUnits;
-      await tx
-        .update(customerUsageSummaries)
-        .set({
-          [inserted.eventType === 'TOKENS' ? 'totalTokens' : 'totalUnits']:
-            sql`${column} + ${inserted.units}`,
-        })
-        .where(eq(customerUsageSummaries.customerId, customerId));
-
-      return { ...inserted, duplicate: false };
+      const recorded = lines.length
+        ? await tx
+            .insert(costLines)
+            .values(
+              lines.map((line) => ({
+                ...line,
+                usageEventId: inserted.id,
+              })) as any,
+            )
+            .returning()
+        : [];
+      return { event: inserted, lines: recorded, duplicate: false };
     });
+  }
+
+  /** Price rows for these items that took effect at or before `at`. */
+  findPricesUpTo(items: string[], at: Date) {
+    if (!items.length) return Promise.resolve([]);
+    return this.db.conn
+      .select()
+      .from(prices)
+      .where(and(inArray(prices.item, items), lte(prices.effectiveFrom, at)));
+  }
+
+  /** Units and tokens of the open period, summed from its events. */
+  async openTotals(customerId: string) {
+    const [totals] = await this.db.conn
+      .select({
+        units: sql<string>`coalesce(sum(${usageEvents.units}) filter (where ${usageEvents.eventType} <> 'TOKENS'), 0)`,
+        tokens: sql<string>`coalesce(sum(${usageEvents.units}) filter (where ${usageEvents.eventType} = 'TOKENS'), 0)`,
+      })
+      .from(usageEvents)
+      .where(
+        and(
+          eq(usageEvents.customerId, customerId),
+          isNull(usageEvents.invoiceId),
+        ),
+      );
+    return totals;
   }
 
   async findUsageEvents(query: UsageQuery & { customerId: string }) {
@@ -146,56 +188,48 @@ export class UsageRepository {
   }
 
   async getCustomerUsageSummary(customerId: string) {
-    const summary = await this.db.conn.query.customerUsageSummaries.findFirst({
-      where: eq(customerUsageSummaries.customerId, customerId),
-      with: {
-        customer: { columns: { plan: true, name: true } },
-      },
-    });
+    const [row] = await this.db.conn
+      .select({
+        summary: customerUsageSummaries,
+        name: customers.name,
+        plan: billingPlans,
+      })
+      .from(customerUsageSummaries)
+      .innerJoin(customers, eq(customers.id, customerUsageSummaries.customerId))
+      .innerJoin(billingPlans, eq(billingPlans.id, customers.planId))
+      .where(eq(customerUsageSummaries.customerId, customerId));
+    if (!row) {
+      throw new NotFoundException('Customer not found');
+    }
     const report = await this.db.conn.query.reports.findFirst({
       where: eq(reports.customerId, customerId),
     });
-
-    if (!summary) {
-      throw new Error('User usage summary not found');
-    }
-
-    const billingPlan = await this.db.conn.query.billingPlans.findFirst({
-      where: eq(billingPlans.tier, summary.customer.plan),
-    });
-
-    if (!billingPlan) {
-      throw new Error('Billing plan not found');
-    }
-
-    const totals = price(billingPlan, {
-      units: summary.totalUnits,
-      tokens: summary.totalTokens,
-    });
+    const totals = await this.openTotals(customerId);
+    const plan = row.plan;
 
     return {
-      customerId: summary.customerId,
-      customerName: summary.customer.name,
-      currentPeriodStart: summary.currentPeriodStart,
-      currentPeriodEnd: summary.currentPeriodEnd,
-      totalUnits: Number(summary.totalUnits),
-      totalTokens: Number(summary.totalTokens),
-      currentBillingPlan: summary.customer.plan as any,
-      includedUnits: billingPlan.includedUnits || 0,
-      overageRate: Number(billingPlan.overageRate) || 0,
-      includedTokens: billingPlan.includedTokens,
-      tokenOveragePerMillion: Number(billingPlan.tokenOveragePerMillion),
-      ...totals,
+      customerId,
+      customerName: row.name,
+      currentPeriodStart: row.summary.currentPeriodStart,
+      currentPeriodEnd: row.summary.currentPeriodEnd,
+      totalUnits: Number(totals.units),
+      totalTokens: Number(totals.tokens),
+      currentBillingPlan: plan.tier,
+      includedUnits: plan.includedUnits || 0,
+      overageRate: Number(plan.overageRate) || 0,
+      includedTokens: plan.includedTokens,
+      tokenOveragePerMillion: Number(plan.tokenOveragePerMillion),
+      ...price(plan as Plan, totals),
       jobId: report?.id,
     };
   }
 
   /**
-   * Deletes the open period's events and zeroes its totals. Billed events,
+   * Deletes the open period's events and their cost lines. Billed events,
    * invoices, reports and the period dates stay.
    */
   async resetUsageSummary(customerId: string) {
-    await this.db.conn.transaction(async (tx) => {
+    return await this.db.conn.transaction(async (tx) => {
       // same row lock as closing a period, so the two cannot interleave
       const [summary] = await tx
         .select()
@@ -205,26 +239,25 @@ export class UsageRepository {
       if (!summary) {
         throw new NotFoundException('Customer not found');
       }
-
-      await tx
+      const deleted = await tx
         .delete(usageEvents)
         .where(
           and(
             eq(usageEvents.customerId, customerId),
             isNull(usageEvents.invoiceId),
           ),
-        );
-
-      await tx
-        .update(customerUsageSummaries)
-        .set({ totalUnits: '0', totalTokens: '0' } as any)
-        .where(eq(customerUsageSummaries.customerId, customerId));
+        )
+        .returning({ id: usageEvents.id });
+      return { deleted: deleted.length };
     });
   }
 
   // ========== Reports ==========
   async createReportJob(dto: ReportRequestEntity & { customerId: string }) {
-    const [report] = await this.db.conn.insert(reports).values(dto as any).returning();
+    const [report] = await this.db.conn
+      .insert(reports)
+      .values(dto as any)
+      .returning();
 
     return report;
   }

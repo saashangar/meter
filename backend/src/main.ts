@@ -42,8 +42,9 @@ async function bootstrap() {
     new ValidationPipe({
       transform: true,
       transformOptions: { enableImplicitConversion: true },
-      // whitelist: true,
-      // forbidNonWhitelisted: true,
+      // a field the API does not know is rejected, never stored or ignored
+      whitelist: true,
+      forbidNonWhitelisted: true,
       errorHttpStatusCode: HttpStatus.UNPROCESSABLE_ENTITY,
     }),
   );

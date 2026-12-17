@@ -10,16 +10,32 @@ import {
   usageEvents,
 } from '../drizzle/schema';
 import { getFollowingPeriod, getNextPeriodEndDate } from './period';
+import { fromCents, toCents } from 'meter-core';
 import { InvoiceLine, Plan, price } from './pricing';
+
+/** Units and tokens of a set of events, exact to the stored 2 decimals. */
+function totalsOf(events: { eventType: string; units: string }[]) {
+  let units = BigInt(0);
+  let tokens = BigInt(0);
+  for (const event of events) {
+    if (event.eventType === 'TOKENS') tokens += toCents(event.units);
+    else units += toCents(event.units);
+  }
+  return {
+    units: fromCents(units).toFixed(2),
+    tokens: fromCents(tokens).toFixed(0),
+  };
+}
 
 @Injectable()
 export class InvoiceRepository {
   constructor(private readonly db: DrizzleService) {}
 
   /**
-   * Closes the open period in one transaction: snapshot the totals into a
-   * PENDING invoice, claim its events and start a new period. The summary row
-   * lock makes concurrent ingest wait, so no event falls between periods.
+   * Closes the open period in one transaction: claim the period's events
+   * into a PENDING invoice, total them from the claimed rows, and start a new
+   * period. An event still being written when the claim runs is not visible
+   * to it, so it stays open for the next period instead of falling between.
    */
   async closePeriod(customerId: string) {
     return await this.db.conn.transaction(async (tx) => {
@@ -31,7 +47,7 @@ export class InvoiceRepository {
       const [row] = await tx
         .select({ plan: billingPlans })
         .from(customers)
-        .innerJoin(billingPlans, eq(billingPlans.tier, customers.plan))
+        .innerJoin(billingPlans, eq(billingPlans.id, customers.planId))
         .where(eq(customers.id, customerId));
       if (!summary || !row) {
         throw new NotFoundException('Customer not found');
@@ -47,17 +63,14 @@ export class InvoiceRepository {
           customerId,
           periodStart: summary.currentPeriodStart,
           periodEnd,
-          totalUnits: summary.totalUnits,
-          totalTokens: summary.totalTokens,
+          totalUnits: '0',
+          totalTokens: '0',
           plan,
-          totalAmount: price(plan, {
-            units: summary.totalUnits,
-            tokens: summary.totalTokens,
-          }).totalAmount.toFixed(2),
-        } as any)
+          totalAmount: '0',
+        })
         .returning();
 
-      await tx
+      const claimed = await tx
         .update(usageEvents)
         .set({ invoiceId: invoice.id } as any)
         .where(
@@ -65,19 +78,29 @@ export class InvoiceRepository {
             eq(usageEvents.customerId, customerId),
             isNull(usageEvents.invoiceId),
           ),
-        );
+        )
+        .returning({
+          eventType: usageEvents.eventType,
+          units: usageEvents.units,
+        });
+      const usage = totalsOf(claimed);
+
+      const [closed] = await tx
+        .update(invoices)
+        .set({
+          totalUnits: usage.units,
+          totalTokens: usage.tokens,
+          totalAmount: price(plan, usage).totalAmount.toFixed(2),
+        })
+        .where(eq(invoices.id, invoice.id))
+        .returning();
 
       await tx
         .update(customerUsageSummaries)
-        .set({
-          currentPeriodStart: next.start,
-          currentPeriodEnd: next.end,
-          totalUnits: '0',
-          totalTokens: '0',
-        } as any)
+        .set({ currentPeriodStart: next.start, currentPeriodEnd: next.end })
         .where(eq(customerUsageSummaries.customerId, customerId));
 
-      return invoice;
+      return closed;
     });
   }
 

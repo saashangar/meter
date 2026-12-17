@@ -1,11 +1,13 @@
+import { ApiProperty, IntersectionType, PickType } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
-  ApiProperty,
-  IntersectionType,
-  PickType,
-} from '@nestjs/swagger';
-import {
+  ArrayMaxSize,
+  IsArray,
   IsDateString,
   IsEnum,
+  Matches,
+  Min,
+  ValidateNested,
   IsIn,
   Max,
   ValidateBy,
@@ -47,6 +49,25 @@ export const UsageEventTypeValues = [
 ] as const;
 export type UsageEventType = (typeof UsageEventTypeValues)[number];
 
+export const CostKindValues = ['setup', 'running'] as const;
+export type CostKind = (typeof CostKindValues)[number];
+
+export const OutcomeValues = ['booked', 'resolved', 'failed', 'none'] as const;
+export type Outcome = (typeof OutcomeValues)[number];
+
+export const AgentKindValues = [
+  'voice',
+  'chatbot',
+  'image',
+  'coding',
+  'support',
+  'other',
+] as const;
+export type AgentKind = (typeof AgentKindValues)[number];
+
+/** Keys for agents, plan tiers and cost items: no spaces, no prose. */
+export const ITEM_KEY = /^[a-z0-9][a-z0-9_.:-]{0,63}$/;
+
 const IsWholeWhenTokens = () =>
   ValidateBy({
     name: 'wholeTokens',
@@ -76,27 +97,56 @@ export class UsageEventEntity {
 
   @ApiProperty({
     example: 5,
-    minimum: 0,
-    description: 'Quantity. For TOKENS, a whole number of tokens',
+    required: false,
+    description:
+      "Billable quantity, priced by the customer's plan. For TOKENS, a whole number. " +
+      'Leave out for an event that only carries cost (a nightly re-read).',
   })
   @IsWholeWhenTokens()
   @IsNumber({ maxDecimalPlaces: 2 })
   @Max(1_000_000_000)
   @IsPositive()
-  @IsNotEmpty()
-  units: number;
+  @IsOptional()
+  units?: number;
+}
+
+export class CostLineDto {
+  @ApiProperty({
+    example: 'telephony',
+    description:
+      'Key of the cost item: lowercase letters, digits and . _ : -, up to 64. ' +
+      'With units, it names the price row to use.',
+  })
+  @Matches(ITEM_KEY, { message: 'item must be a key like speech_to_text' })
+  item: string;
+
+  @ApiProperty({ enum: CostKindValues, required: false, default: 'running' })
+  @IsEnum(CostKindValues)
+  @IsOptional()
+  kind?: CostKind;
 
   @ApiProperty({
-    example: { endpoint: '/api/users', method: 'GET' },
+    example: 4.5,
     required: false,
+    description: "Units used. Costed with the item's price at the event time.",
   })
+  @IsNumber({ maxDecimalPlaces: 6 })
+  @Min(0)
+  @Max(1_000_000_000)
   @IsOptional()
-  metadata?: Record<string, any>;
+  units?: number;
 
-  @ApiProperty({ example: 'user-api', required: false })
-  @IsString()
+  @ApiProperty({
+    example: 0.2025,
+    required: false,
+    description:
+      'What it cost in dollars, when you know it. Wins over units × price.',
+  })
+  @IsNumber({ maxDecimalPlaces: 6 })
+  @Min(0)
+  @Max(1_000_000)
   @IsOptional()
-  serviceId?: string;
+  amount?: number;
 }
 
 export class CustomerUsageSummaryEntity {
@@ -238,7 +288,34 @@ export class ReportStatusEntity {
 }
 
 // ========== Derived DTOs ==========
-export class CreateUsageEventDto extends UsageEventEntity {}
+/**
+ * Ingest contract v1. Numbers and known labels only: a field the API does
+ * not know is rejected, so no free text can be stored.
+ */
+export class CreateUsageEventDto extends UsageEventEntity {
+  @ApiProperty({ enum: OutcomeValues, required: false, default: 'none' })
+  @IsEnum(OutcomeValues)
+  @IsOptional()
+  outcome?: Outcome;
+
+  @ApiProperty({
+    example: '2026-12-17T14:03:00.000Z',
+    required: false,
+    description:
+      'When it happened. Defaults to when it arrives. Prices are taken at this time.',
+  })
+  @IsDateString({ strict: true })
+  @IsOptional()
+  timestamp?: string;
+
+  @ApiProperty({ type: [CostLineDto], required: false })
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CostLineDto)
+  @IsOptional()
+  cost_lines?: CostLineDto[];
+}
 
 export class CreateCustomerDto {
   @ApiProperty({ example: 'Acme AI' })
@@ -247,9 +324,21 @@ export class CreateCustomerDto {
   @MaxLength(100)
   name: string;
 
-  @ApiProperty({ enum: ['FREE', 'BASIC', 'PRO'], example: 'BASIC' })
-  @IsIn(['FREE', 'BASIC', 'PRO'])
-  plan: PricingTier;
+  @ApiProperty({
+    example: 'BASIC',
+    description: "Tier of one of the agent's plans",
+  })
+  @Matches(/^[A-Za-z0-9_-]{1,40}$/)
+  plan: string;
+
+  @ApiProperty({
+    required: false,
+    description:
+      'The agent this customer uses. Leave out for the default agent.',
+  })
+  @IsUUID()
+  @IsOptional()
+  agentId?: string;
 }
 
 export class ReportRequestBodyDto extends PickType(ReportRequestEntity, [

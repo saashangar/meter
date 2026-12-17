@@ -16,7 +16,7 @@
     "predev": "node ../scripts/free-port.mjs .env APP_PORT",
     "dev": "nest build --webpack --webpackPath webpack-hmr.config.js --watch",
     "test:unit": "jest test/unit",
-    "test:api": "jest --runInBand test/api",
+    "test:api": "jest --runInBand test/api test/db",
     "dev:db:generate": "drizzle-kit generate",
     "dev:db:sync": "drizzle-kit generate && ts-node -r tsconfig-paths/register src/migrate.ts",
     "dev:db:seed": "ts-node -r tsconfig-paths/register src/seeder.ts seed:demo",

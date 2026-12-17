@@ -16,6 +16,8 @@ import { DrizzleModule } from './modules/drizzle/drizzle.module';
 import { QueueModule } from './modules/queue/queue.module';
 import { S3Module } from './modules/s3/s3.module';
 import { UsageModule } from './modules/usage/usage.module';
+import { AgentsModule } from './modules/agents/agents.module';
+import { CostModule } from './modules/cost/cost.module';
 import { ApiKeyGuard } from './auth/api-key.guard';
 
 @Module({
@@ -34,6 +36,8 @@ import { ApiKeyGuard } from './auth/api-key.guard';
     QueueModule,
     DrizzleModule,
     UsageModule,
+    AgentsModule,
+    CostModule,
     S3Module,
   ],
   controllers: [AppController],

@@ -1,4 +1,3 @@
-// src/database/seeders/seeder.command.ts
 import { Command, CommandRunner } from 'nest-commander';
 import { UsageTestSeeder } from './seder.tester';
 

@@ -5,18 +5,18 @@
  * Usage, cost and invoices per customer and agent
  * OpenAPI spec version: 1.0
  */
+import type { CostLineDto } from './costLineDto';
 import type { CreateUsageEventDtoEventType } from './createUsageEventDtoEventType';
-import type { CreateUsageEventDtoMetadata } from './createUsageEventDtoMetadata';
+import type { CreateUsageEventDtoOutcome } from './createUsageEventDtoOutcome';
 
 export interface CreateUsageEventDto {
   /** Idempotency key, unique per customer */
   event_id: string;
   eventType: CreateUsageEventDtoEventType;
-  /**
-     * Quantity. For TOKENS, a whole number of tokens
-     * @minimum 0
-     */
-  units: number;
-  metadata?: CreateUsageEventDtoMetadata;
-  serviceId?: string;
+  /** Billable quantity, priced by the customer's plan. For TOKENS, a whole number. Leave out for an event that only carries cost (a nightly re-read). */
+  units?: number;
+  outcome?: CreateUsageEventDtoOutcome;
+  /** When it happened. Defaults to when it arrives. Prices are taken at this time. */
+  timestamp?: string;
+  cost_lines?: CostLineDto[];
 }

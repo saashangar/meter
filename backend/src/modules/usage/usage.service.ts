@@ -15,6 +15,7 @@ import {
 } from './dto/index.dto';
 import { InvoiceRepository } from './invoice.repository';
 import { UsageRepository } from './usage.repository';
+import { eventRowView } from './views';
 
 @Injectable()
 export class UsageService {
@@ -28,16 +29,12 @@ export class UsageService {
   ) {}
 
   // ========== Usage Events ==========
-  async createUsageEvent(customerId: string, dto: CreateUsageEventDto) {
-    const event = await this.repository.createUsageEvent(customerId, dto);
-    this.logger.log(
-      `${event.duplicate ? 'Ignored duplicate' : 'Recorded'} event ${dto.event_id} for ${customerId}`,
-    );
-    return event;
-  }
-
-  getUsageEvents(customerId: string, query: UsageQuery) {
-    return this.repository.findUsageEvents({ ...query, customerId });
+  async getUsageEvents(customerId: string, query: UsageQuery) {
+    const rows = await this.repository.findUsageEvents({
+      ...query,
+      customerId,
+    });
+    return rows.map(eventRowView);
   }
 
   // ========== Usage Summary & Billing ==========
@@ -53,9 +50,9 @@ export class UsageService {
   }
   async resetUsageSummary(customerId: string) {
     try {
-      const summary = await this.repository.resetUsageSummary(customerId);
+      const result = await this.repository.resetUsageSummary(customerId);
       this.logger.log(`Reset open usage for customer ${customerId}`);
-      return summary;
+      return result;
     } catch (error: any) {
       this.logger.error(`Failed to reset usage: ${error.message}`);
       throw error;

@@ -6,10 +6,10 @@
  * OpenAPI spec version: 1.0
  */
 
-export type UsageQueryUsageEventsEventType = typeof UsageQueryUsageEventsEventType[keyof typeof UsageQueryUsageEventsEventType];
+export type UsageEventViewEventType = typeof UsageEventViewEventType[keyof typeof UsageEventViewEventType];
 
 
-export const UsageQueryUsageEventsEventType = {
+export const UsageEventViewEventType = {
   API_CALL: 'API_CALL',
   STORAGE: 'STORAGE',
   DATA_TRANSFER: 'DATA_TRANSFER',

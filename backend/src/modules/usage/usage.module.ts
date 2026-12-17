@@ -4,6 +4,7 @@ import { AdminController } from './admin.controller';
 import { CustomerRepository } from './customers.repository';
 import { InvoiceController } from './invoice.controller';
 import { InvoiceRepository } from './invoice.repository';
+import { IngestService } from './ingest.service';
 import { InvoiceService } from './invoice.service';
 import { UsageController } from './usage.controller';
 import { UsageRepository } from './usage.repository';
@@ -14,6 +15,7 @@ import { UsageService } from './usage.service';
   providers: [
     CustomerRepository,
     InvoiceRepository,
+    IngestService,
     InvoiceService,
     S3Service,
     UsageService,
@@ -21,6 +23,7 @@ import { UsageService } from './usage.service';
   ],
   exports: [
     CustomerRepository,
+    IngestService,
     InvoiceRepository,
     InvoiceService,
     UsageService,

@@ -5,10 +5,10 @@
  * Usage, cost and invoices per customer and agent
  * OpenAPI spec version: 1.0
  */
-import type { UsageQueryUsageEventsEventType } from './usageQueryUsageEventsEventType';
+import type { UsageListEventType } from './usageListEventType';
 
-export type UsageQueryUsageEventsParams = {
-  eventType?: UsageQueryUsageEventsEventType;
+export type UsageListParams = {
+  eventType?: UsageListEventType;
   startDate?: string;
   endDate?: string;
   offset?: number;

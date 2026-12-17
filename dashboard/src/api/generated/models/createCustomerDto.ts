@@ -5,9 +5,11 @@
  * Usage, cost and invoices per customer and agent
  * OpenAPI spec version: 1.0
  */
-import type { CreateCustomerDtoPlan } from './createCustomerDtoPlan';
 
 export interface CreateCustomerDto {
   name: string;
-  plan: CreateCustomerDtoPlan;
+  /** Tier of one of the agent's plans */
+  plan: string;
+  /** The agent this customer uses. Leave out for the default agent. */
+  agentId?: string;
 }

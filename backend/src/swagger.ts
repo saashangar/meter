@@ -21,7 +21,12 @@ export function setupSwagger(app: INestApplication) {
   const document = SwaggerModule.createDocument(app, options, {
     operationIdFactory: (controller: string, method: string) => {
       const name = controller.replace(/Controller$/, '');
-      return name[0].toLowerCase() + name.slice(1) + method[0].toUpperCase() + method.slice(1);
+      return (
+        name[0].toLowerCase() +
+        name.slice(1) +
+        method[0].toUpperCase() +
+        method.slice(1)
+      );
     },
   });
 

@@ -8,6 +8,20 @@
       "when": 1796415692918,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797517689119,
+      "tag": "0001_agents_cost",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797517704013,
+      "tag": "0002_agents_required",
+      "breakpoints": true
     }
   ]
 }

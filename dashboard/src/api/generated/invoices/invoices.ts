@@ -5,10 +5,14 @@
  * Usage, cost and invoices per customer and agent
  * OpenAPI spec version: 1.0
  */
+import type {
+  InvoiceView
+} from '../models';
+
 import { meterFetch } from '../../../lib/fetcher';
 
 export type invoiceListResponse200 = {
-  data: void
+  data: InvoiceView[]
   status: 200
 }
 
@@ -43,7 +47,7 @@ export const invoiceList = async ( options?: Parameters<typeof meterFetch>[1]): 
 
 
 export type invoiceGetResponse200 = {
-  data: void
+  data: InvoiceView
   status: 200
 }
 
@@ -78,7 +82,7 @@ export const invoiceGet = async (invoiceId: string, options?: Parameters<typeof 
 
 
 export type invoiceDownloadResponse200 = {
-  data: void
+  data: Blob
   status: 200
 }
 
