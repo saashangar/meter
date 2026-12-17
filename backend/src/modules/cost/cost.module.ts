@@ -5,5 +5,6 @@ import { CostRepository } from './cost.repository';
 @Module({
   controllers: [CostController],
   providers: [CostRepository],
+  exports: [CostRepository],
 })
 export class CostModule {}

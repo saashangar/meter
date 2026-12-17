@@ -61,6 +61,8 @@ export const customers = createTable('customers', {
   planId: uuid('plan_id')
     .notNull()
     .references(() => billingPlans.id),
+  // a plan change waiting for the next period: the current one is never repriced
+  nextPlanId: uuid('next_plan_id').references(() => billingPlans.id),
   apiKeyHash: text('api_key_hash').notNull().unique(),
   createdAt: timestamp('created_at').defaultNow(),
 });
@@ -81,6 +83,9 @@ export const usageEvents = createTable(
     metadata: jsonb('metadata'),
     serviceId: text('service_id'),
     outcome: outcomeEnum('outcome').notNull().default('none'),
+    durationMs: integer('duration_ms'),
+    // the sender's own id for the run, to find it in their logs
+    traceId: text('trace_id'),
     // set when the period holding this event is closed
     invoiceId: uuid('invoice_id'),
   },
@@ -286,3 +291,30 @@ export const invoiceLinesRelations = relations(invoiceLines, ({ one }) => ({
     references: [invoices.id],
   }),
 }));
+
+// "Leave it for now" on a customer in Needs you, for one month.
+export const needDismissals = createTable(
+  'need_dismissals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    month: text('month').notNull(),
+    createdAt: timestamp('created_at').defaultNow(),
+  },
+  (table) => ({
+    customerMonth: uniqueIndex('need_dismissals_customer_month').on(
+      table.customerId,
+      table.month,
+    ),
+  }),
+);
+
+// What the founder's providers actually billed for a month, to check
+// Meter's cost total against.
+export const providerBills = createTable('provider_bills', {
+  month: text('month').primaryKey(),
+  amount: numeric('amount', { precision: 14, scale: 2 }).notNull(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});

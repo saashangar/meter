@@ -16,6 +16,8 @@ export function eventRowView(event: EventRow) {
     outcome: event.outcome,
     timestamp: event.timestamp,
     invoiceId: event.invoiceId,
+    durationMs: event.durationMs,
+    traceId: event.traceId,
   };
 }
 

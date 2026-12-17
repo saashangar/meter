@@ -96,6 +96,12 @@ export class UsageEventRowView {
 
   @ApiProperty({ nullable: true, type: String })
   invoiceId: string | null;
+
+  @ApiProperty({ nullable: true, type: Number, example: 251000 })
+  durationMs: number | null;
+
+  @ApiProperty({ nullable: true, type: String, example: 'tr_8f3c41e9b7d24a06' })
+  traceId: string | null;
 }
 
 export class UsageEventView extends UsageEventRowView {

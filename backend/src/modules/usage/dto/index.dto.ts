@@ -5,6 +5,7 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
+  IsInt,
   Matches,
   Min,
   ValidateNested,
@@ -67,6 +68,7 @@ export type AgentKind = (typeof AgentKindValues)[number];
 
 /** Keys for agents, plan tiers and cost items: no spaces, no prose. */
 export const ITEM_KEY = /^[a-z0-9][a-z0-9_.:-]{0,63}$/;
+export const TRACE_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 const IsWholeWhenTokens = () =>
   ValidateBy({
@@ -307,6 +309,29 @@ export class CreateUsageEventDto extends UsageEventEntity {
   @IsDateString({ strict: true })
   @IsOptional()
   timestamp?: string;
+
+  @ApiProperty({
+    example: 251_000,
+    required: false,
+    description: 'How long the call, chat or run took, in milliseconds',
+  })
+  @IsInt()
+  @Min(0)
+  @Max(7 * 24 * 3600 * 1000)
+  @IsOptional()
+  duration_ms?: number;
+
+  @ApiProperty({
+    example: 'tr_8f3c41e9b7d24a06',
+    required: false,
+    description:
+      'Your id for this run, to find it in your own logs. An id, not text.',
+  })
+  @Matches(TRACE_ID, {
+    message: 'trace_id must be an id: letters, digits and _ . : -, up to 128',
+  })
+  @IsOptional()
+  trace_id?: string;
 
   @ApiProperty({ type: [CostLineDto], required: false })
   @IsArray()

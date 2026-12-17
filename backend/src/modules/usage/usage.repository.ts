@@ -72,6 +72,8 @@ export class UsageRepository {
           units: (dto.units ?? 0).toString(),
           outcome: dto.outcome ?? 'none',
           timestamp: at,
+          durationMs: dto.duration_ms ?? null,
+          traceId: dto.trace_id ?? null,
           // drizzle's insert types drop nullable columns with strictNullChecks off
         } as any)
         .onConflictDoNothing({

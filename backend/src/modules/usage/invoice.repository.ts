@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DrizzleService } from '../drizzle/drizzle.service';
 import {
   billingPlans,
@@ -99,6 +99,15 @@ export class InvoiceRepository {
         .update(customerUsageSummaries)
         .set({ currentPeriodStart: next.start, currentPeriodEnd: next.end })
         .where(eq(customerUsageSummaries.customerId, customerId));
+
+      // a plan change waiting for this moment starts with the new period
+      await tx
+        .update(customers)
+        .set({
+          planId: sql`coalesce(${customers.nextPlanId}, ${customers.planId})`,
+          nextPlanId: null,
+        } as any)
+        .where(eq(customers.id, customerId));
 
       return closed;
     });

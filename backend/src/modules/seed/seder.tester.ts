@@ -112,6 +112,13 @@ const DEMO_AGENTS: {
         includedUnits: 0,
         overageRate: '0',
       },
+      {
+        tier: 'SCALE',
+        name: 'Scale',
+        baseFee: '199.00',
+        includedUnits: 100,
+        overageRate: '2.50',
+      },
     ],
   },
 ];
@@ -239,6 +246,7 @@ export class UsageTestSeeder {
           units: 3 + i,
           outcome: i % 3 ? 'booked' : 'resolved',
           timestamp: at(months, i * 2),
+          duration_ms: (3 + i) * 60_000 + i * 7_000,
           cost_lines: voiceCall(3 + i),
         });
         await send(harbor, {
@@ -247,6 +255,7 @@ export class UsageTestSeeder {
           units: 90 + 10 * i,
           outcome: 'booked',
           timestamp: at(months, i * 2),
+          duration_ms: (90 + 10 * i) * 60_000,
           cost_lines: voiceCall(90 + 10 * i),
         });
         await send(rina, {
@@ -255,6 +264,7 @@ export class UsageTestSeeder {
           units: 1,
           outcome: 'resolved',
           timestamp: at(months, i * 3),
+          duration_ms: 100_000 + i * 11_000,
           cost_lines: chat(),
         });
         await send(corner, {
@@ -263,6 +273,8 @@ export class UsageTestSeeder {
           units: 1,
           outcome: i === 4 ? 'failed' : 'resolved',
           timestamp: at(months, i * 3),
+          duration_ms: 60_000 + i * 13_000,
+          ...(i === 4 ? { trace_id: `tr_corner_${months}_${i}` } : {}),
           cost_lines: chat(),
         });
         // heavy coding runs on a flat plan: the customer who costs more than they pay
@@ -272,6 +284,8 @@ export class UsageTestSeeder {
           units: 40,
           outcome: i === 5 ? 'failed' : 'resolved',
           timestamp: at(months, i * 2),
+          duration_ms: 360_000 + i * 45_000,
+          trace_id: `tr_koval_${months}_${i}`,
           cost_lines: [{ item: 'coding_model', units: 40 }],
         });
       }
@@ -279,6 +293,7 @@ export class UsageTestSeeder {
         event_id: `seed-${months}-reread`,
         eventType: 'API_CALL',
         timestamp: at(months, 1),
+        duration_ms: 362_000,
         cost_lines: [{ item: 'site_reread', kind: 'setup', units: 1 }],
       });
     }
