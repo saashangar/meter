@@ -104,7 +104,7 @@ export function Landing() {
       <rect x="-3" y="-33" width="6" height="11" fill="#1B1915"/><rect x="-16" y="-46" width="32" height="18" rx="8.8" fill="#1B1915"/><rect className="lamp" x="-11" y="-41.5" width="22" height="9" rx="4.5" fill="#CFC5AE"/>
       <rect x="-31" y="-8" width="11" height="19" rx="5.5" fill="#1B1915"/><rect x="20" y="-8" width="11" height="19" rx="5.5" fill="#1B1915"/>
       <circle r="26" fill="#FFC524"/><rect x="-20.5" y="-13" width="41" height="25" rx="12.5" fill="#1B1915"/><g fill="none" stroke="#FFFDF8" strokeWidth="3.6" strokeLinecap="round"><path d="M-14.5 2.5q5.5-9 11 0"/><path d="M3.5 2.5q5.5-9 11 0"/></g></g><path d="M77 71 43 88 39 110" fill="none" stroke="#1B1915" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round"/><circle cx="39" cy="111" r="7.5" fill="#FFC524"/></g></svg>
-              <div className="copy"><h3>You fix it in one click.</h3><p>Press it. Changed your mind? Press Undo.</p></div>
+              <div className="copy"><h3>You fix it from the same screen.</h3><p>One click with Undo when it only saves you money. A question first when your customer would feel it.</p></div>
               <div className="moment">
                 <Fix />
               </div>

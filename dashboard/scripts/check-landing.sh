@@ -11,8 +11,8 @@ check() {
 }
 check 'headline' '<h1>Know which customer is costing you money.</h1>'
 check 'card 1' '<h3>It shows you who is losing you money.</h3>'
-check 'card 2' '<h3>You fix it in one click.</h3>'
-check 'card 3' 'It warns you before it happens.<span class="tag">Planned</span></h3>'
+check 'card 2' '<h3>You fix it from the same screen.</h3>'
+check 'card 3' '<h3>It warns you before it happens.</h3>'
 check 'card 4' '<h3>Your customer sees what it did for them.</h3>'
 check 'close' 'Go find your Doug.'
 check 'receipt' 'You paid $41 to work for Doug.'
