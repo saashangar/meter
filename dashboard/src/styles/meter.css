@@ -166,10 +166,10 @@ button.odo:hover{transform:translateY(-2px);box-shadow:0 14px 24px -12px rgba(70
 .priced{margin:16px 18px 0;color:var(--soft);font-size:13px;max-width:44ch}
 
 /* ---------- calculator ---------- */
-.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:56px;align-items:start;padding-top:42px}
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:56px;align-items:start;padding-top:42px;--tile-gap:10px}
 .calc h1{font-size:clamp(38px,4.5vw,58px);font-weight:600;letter-spacing:-.035em;line-height:1.02}
 .calc .lede{color:var(--soft);font-size:18px;margin-top:14px;max-width:42ch}
-.kinds{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:28px}
+.kinds{display:grid;grid-template-columns:repeat(5,1fr);gap:var(--tile-gap);margin-top:28px}
 .kind{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 4px 12px;border-radius:22px;background:var(--sheet);box-shadow:var(--lift);font-size:13px;font-weight:500;line-height:1.2;text-align:center;transition:transform .2s var(--ease),box-shadow .2s var(--ease),background-color .25s}
 .kind:hover{transform:translateY(-3px);box-shadow:var(--lift-hi)}
 .kind svg.i{width:30px;height:30px;transition:transform .3s var(--ease)}
@@ -376,7 +376,10 @@ button.odo:hover{transform:translateY(-2px);box-shadow:0 14px 24px -12px rgba(70
 .signin .alt .btn{color:var(--soft);font-weight:500;font-size:14px}
 
 /* ---------- how they pay ---------- */
-.pick.hows label{padding:11px 4px 9px;gap:6px;font-size:13.5px;text-align:center}
+/* the second row of tiles under the agent cards: same width, gap and card */
+.pick.hows{gap:var(--tile-gap);margin-top:var(--tile-gap)}
+.pick.hows label{padding:11px 4px 9px;gap:6px;font-size:13.5px;text-align:center;border-radius:22px;background:var(--sheet);box-shadow:var(--lift);transition:transform .2s var(--ease),box-shadow .2s var(--ease),background-color .25s}
+.pick.hows label:where(:hover){box-shadow:var(--lift-hi)}
 .pick.hows svg.i{width:23px;height:23px}
 
 .howpay{display:flex;gap:12px;align-items:center;background:var(--sheet);box-shadow:var(--lift);border-radius:24px;padding:11px 16px 11px 11px;margin-top:16px;font-size:15px;line-height:1.3}
@@ -432,7 +435,8 @@ body{padding-bottom:58px}
   
   .need .acts .field{width:112px}
   .need .acts .btn{padding:10px 14px;font-size:14px}
-  .kinds{gap:8px}
+  .calc{--tile-gap:8px}
+  .pick.hows label{border-radius:19px}
   .kind{padding:13px 3px 10px;font-size:12.5px;border-radius:19px}
   .sums{padding:18px 18px 16px}
   .sums .lines li{grid-template-columns:1fr auto;gap:0 12px}

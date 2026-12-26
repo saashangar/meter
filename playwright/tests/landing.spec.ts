@@ -24,6 +24,19 @@ test('the landing calculator answers, and the demo is one click away', async ({ 
   await expect(page.locator('#needs li').first()).toContainText("Doug's Dental");
 });
 
+test('the pay choices are cards like the agent choices, and as wide as their row', async ({ page }) => {
+  await page.goto('/app/#calc');
+  const agent = page.locator('.kind[aria-checked="false"]').first();
+  const chip = page.locator('.pick.hows label:has(input:not(:checked))').first();
+  const card = await agent.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect(chip).toHaveCSS('background-color', card);
+  await expect(chip).not.toHaveCSS('box-shadow', 'none');
+  const agents = (await page.locator('.kinds').boundingBox())!;
+  const pays = (await page.locator('.pick.hows').boundingBox())!;
+  expect([pays.x, pays.width]).toEqual([agents.x, agents.width]);
+  expect(pays.y).toBeGreaterThan(agents.y + agents.height);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
