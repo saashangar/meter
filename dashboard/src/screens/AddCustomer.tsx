@@ -1,4 +1,4 @@
-import { estimate, type ChargeHow, type Pay } from 'meter-core';
+import { estimate, ratesFromMix, type ChargeHow, type CostRate, type Pay } from 'meter-core';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { AgentMarginView } from '../api/generated/models';
 import { useSource } from '../data/context';
@@ -58,10 +58,26 @@ function AddCustomer({ close, source, toast }: { close: () => void; source: Retu
     }, () => setError("Can't reach the Meter API."));
   }, [source]);
 
+  // the demo has example costs only; a real Meter has what this agent consumed, at today's prices
+  const example = source.kind === 'browser';
+  const [real, setReal] = useState<{ agentId: string; costs: CostRate[] | null } | null>(null);
+  useEffect(() => {
+    if (example || !agentId) return;
+    let live = true;
+    Promise.all([source.costMix(agentId), source.prices()]).then(
+      ([mix, prices]) => live && setReal({ agentId, costs: mix && ratesFromMix(mix, prices, new Date()) }),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [source, agentId, example]);
+
   const kind = agents?.find((a) => a.agentId === agentId)?.kind;
   const calc = kind ? CALC[kind] : undefined;
   const k = calc && KINDS[calc[0]];
   const one = k?.one ?? 'unit';
+  const costs = example ? k?.costs : real?.agentId === agentId ? real.costs : null;
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -141,11 +157,11 @@ function AddCustomer({ close, source, toast }: { close: () => void; source: Retu
               <div className="cl"><span className="then">then</span>{box('rate', `They pay for each ${one} after that, in dollars`, '0.25', '$', `a ${one}`)}</div>
             </>
           )}
-          {k && calc && <Say draft={draft} kind={calc} />}
+          {calc && costs && <Say draft={draft} kind={calc} costs={costs} example={example} />}
         </fieldset>
         <label className="f"><span>Cap, a month <small>optional</small></span>
           <span className="field"><span aria-hidden="true">$</span><input name="cap" inputMode="decimal" placeholder="No cap" value={cap} onChange={(e) => setCap(e.target.value)} /></span>
-          <small>What they may cost you: the cheaper model from 80%, a person at the cap.</small>
+          <small>The most they may cost you. At 80% Meter tells your app to use a cheaper model, and at 100% to hand over to a person.</small>
         </label>
         {error && <p className="err" role="alert">{error}</p>}
         <div className="acts">
@@ -158,7 +174,7 @@ function AddCustomer({ close, source, toast }: { close: () => void; source: Retu
 }
 
 /** What one such customer would pay, cost and leave, by the calculator's math. */
-function Say({ draft, kind: [key, verb] }: { draft: Draft; kind: [string, string] }) {
+function Say({ draft, kind: [key, verb], costs: rates, example }: { draft: Draft; kind: [string, string]; costs: CostRate[]; example: boolean }) {
   const k = KINDS[key];
   const read = readPay(draft, k.one);
   if ('error' in read) return <p className="say" aria-live="polite">Fill these in and you'll see what you keep.</p>;
@@ -173,7 +189,7 @@ function Say({ draft, kind: [key, verb] }: { draft: Draft; kind: [string, string
     included: pay.how === 'both' ? pay.included : 0,
     rate: pay.how === 'month' ? 0 : pay.rate,
     usage,
-    costs: k.costs,
+    costs: rates,
   });
   const pays = Math.round(e.make);
   const costs = Math.round(e.cost);
@@ -183,7 +199,7 @@ function Say({ draft, kind: [key, verb] }: { draft: Draft; kind: [string, string
     <p className="say" aria-live="polite">
       If a customer {verb} {usage.toLocaleString('en-US')} {k.unit}: they pay <b>{whole(pays)}</b>, it costs you {whole(costs)}, you{' '}
       {keeps < 0 ? <b className="loss">lose {whole(-keeps)}</b> : <b>keep {whole(keeps)}</b>}.
-      <small>Costs here are example provider prices.</small>
+      {example && <small>Example costs, for the demo.</small>}
     </p>
   );
 }

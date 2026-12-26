@@ -6,7 +6,9 @@
  * OpenAPI spec version: 1.0
  */
 import type {
+  CostItemView,
   CostMarginsParams,
+  CostMixView,
   CreatePriceDto,
   EventDetailView,
   MarginsView,
@@ -102,6 +104,76 @@ export const costAddPrice = async (createPriceDto: CreatePriceDto, options?: Par
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createPriceDto)
+  }
+);}
+
+
+export type costItemsResponse200 = {
+  data: CostItemView[]
+  status: 200
+}
+
+export type costItemsResponseSuccess = (costItemsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type costItemsResponse = (costItemsResponseSuccess)
+
+export const getCostItemsUrl = () => {
+
+
+
+
+  return `/api/v1/admin/cost-items`
+}
+
+/**
+ * @summary Every item a cost line has named
+ */
+export const costItems = async ( options?: Parameters<typeof meterFetch>[1]): Promise<costItemsResponse> => {
+
+  return meterFetch<costItemsResponse>(getCostItemsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export type costMixResponse200 = {
+  data: CostMixView
+  status: 200
+}
+
+export type costMixResponseSuccess = (costMixResponse200) & {
+  headers: Headers;
+};
+;
+
+export type costMixResponse = (costMixResponseSuccess)
+
+export const getCostMixUrl = (agentId: string,) => {
+
+
+
+
+  return `/api/v1/admin/agents/${agentId}/cost-mix`
+}
+
+/**
+ * @summary What an agent's customers consumed in the last 30 days, by item
+ */
+export const costMix = async (agentId: string, options?: Parameters<typeof meterFetch>[1]): Promise<costMixResponse> => {
+
+  return meterFetch<costMixResponse>(getCostMixUrl(agentId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

@@ -30,7 +30,7 @@ import {
   buyerAdminLinkRevoke,
   buyerAdminPreview,
 } from '../api/generated/buyer/buyer';
-import { costMargins, costPrices } from '../api/generated/cost/cost';
+import { costAddPrice, costItems, costMargins, costMix, costPrices } from '../api/generated/cost/cost';
 import { forecastForecasts, forecastRemoveWatch, forecastSetWatch } from '../api/generated/forecast/forecast';
 import type { MeterSource } from './source';
 
@@ -58,6 +58,9 @@ export function apiSource(adminKey: () => string | null): MeterSource {
     timeline: async (customerId, month) =>
       (await consoleTimeline(customerId, { month }, as())).data,
     prices: async () => (await costPrices(as())).data,
+    addPrice: async (dto) => (await costAddPrice(dto, as())).data,
+    costItems: async () => (await costItems(as())).data.map((i) => i.item),
+    costMix: async (agentId) => (await costMix(agentId, as())).data,
     billCheck: async (month) => (await consoleBillCheck(month, as())).data,
     enterBill: async (month, amount) =>
       (await consoleEnterBill(month, { amount }, as())).data,

@@ -50,7 +50,7 @@ test('a link inside a dialog closes it and lands', async ({ page }) => {
   await page.goto('/demo/#center');
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: 'Caps' }).click();
-  await page.getByRole('dialog').getByRole('link', { name: "a customer's page" }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Find a customer' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: 'Find a customer' })).toBeFocused();
 });

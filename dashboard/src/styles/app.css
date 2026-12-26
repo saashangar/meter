@@ -12,6 +12,15 @@
 .form .cl .then,.form .cl .suf{color:var(--soft);font-weight:500;flex:none;white-space:nowrap}
 .form .say{font-size:15px}
 .form .say small{display:block;color:var(--soft);font-size:13px;margin-top:4px}
+/* import prices */
+.page-acts{display:flex;gap:8px;flex-wrap:wrap}
+.form .field.area{border-radius:20px;padding:10px 14px}
+.form textarea{width:100%;border:0;outline:none;background:transparent;box-shadow:none !important;color:inherit;font:13px/1.45 ui-monospace,"Ubuntu Sans Mono","DejaVu Sans Mono",monospace;resize:vertical}
+.rows-tbl.diff td{vertical-align:top}
+.rows-tbl.diff small{display:block;color:var(--soft);font-size:12px}
+.rows-tbl.diff small.warn{color:var(--loss);white-space:normal}
+.rows-tbl.diff small.warn svg.i{width:13px;height:13px;margin-right:4px;vertical-align:-2px}
+.refused{list-style:none;padding:10px 14px;border-radius:16px;background:var(--paper);font-size:14px}
 /* a place named in a sentence */
 a.textlink{color:inherit;text-decoration:underline;text-underline-offset:3px;font-weight:500}
 /* where a link landed */

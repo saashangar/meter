@@ -89,6 +89,8 @@ interface Saved {
   watches: Record<string, number>;
   // customers added here, each with what they pay
   added: { id: string; name: string; agentId: string; pay: Pay; at: string }[];
+  // prices added here, and when: what was already counted keeps its price
+  addedPrices: (PriceView & { addedAt: string })[];
 }
 
 interface Plan {
@@ -140,6 +142,7 @@ const fresh = (now = new Date()): Saved => ({
   forecastAt: null,
   watches: {},
   added: [],
+  addedPrices: [],
 });
 
 function read(storage: Storage | null): Saved {
@@ -170,6 +173,7 @@ function build(saved: Saved): World {
     effectiveFrom: p.effectiveFrom.toISOString(),
     effectiveFromDate: p.effectiveFrom,
   }));
+  const addedPrices = saved.addedPrices.map(({ addedAt, ...p }) => ({ ...p, effectiveFromDate: new Date(p.effectiveFrom), addedAt }));
   const customer = (c: DemoCustomer, createdAt: string | null): Customer => ({
     id: c.slug,
     name: c.name,
@@ -203,7 +207,8 @@ function build(saved: Saved): World {
   ];
   const events = raw.map((event) => {
     const lines: CostLineView[] = event.cost_lines.map((l) => {
-      const p = priceAt(prices, l.item, event.timestamp)!;
+      const usable = [...prices, ...addedPrices.filter((a) => a.addedAt <= event.timestamp)];
+      const p = priceAt(usable, l.item, event.timestamp)!;
       return {
         item: l.item,
         kind: l.kind ?? 'running',
@@ -216,7 +221,7 @@ function build(saved: Saved): World {
     });
     return { event, lines, cost: rollup(lines) };
   });
-  return { saved, plans, customers, prices, events };
+  return { saved, plans, customers, prices: [...prices, ...addedPrices.map(({ addedAt: _, ...p }) => p)], events };
 }
 
 const notFound = () => new ApiError(404, { message: 'Customer not found' });
@@ -651,7 +656,21 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
           .map(pullView),
       };
     },
-    prices: async () => world.prices.map(({ effectiveFromDate: _, ...p }) => p),
+    prices: async () =>
+      world.prices
+        .map(({ effectiveFromDate: _, ...p }) => p)
+        .sort((a, b) => a.item.localeCompare(b.item) || b.effectiveFrom.localeCompare(a.effectiveFrom)),
+    async addPrice(dto) {
+      const effectiveFrom = new Date(dto.effectiveFrom ?? Date.now()).toISOString();
+      if (world.prices.some((p) => p.item === dto.item && p.effectiveFrom === effectiveFrom)) {
+        throw new ApiError(409, { message: `${dto.item} already has a price from that moment` });
+      }
+      const row = { id: `${dto.item}@${effectiveFrom}`, item: dto.item, unit: dto.unit, unitPrice: dto.unitPrice, effectiveFrom };
+      change((s) => s.addedPrices.push({ ...row, addedAt: new Date().toISOString() }));
+      return row;
+    },
+    costItems: async () => [...new Set(world.events.flatMap((e) => e.lines.map((l) => l.item)))].sort(),
+    costMix: async () => null,
     async billCheck(month) {
       const meter = fromMicros(inMonth(month).reduce((s, e) => s + toMicros(e.cost.total), 0n));
       const bill = world.saved.bills[month];

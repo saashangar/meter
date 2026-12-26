@@ -51,7 +51,7 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
       if (e.key === 'Tab' && box.current) {
-        const f = [...box.current.querySelectorAll<HTMLElement>('a[href],button,input,select')];
+        const f = [...box.current.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea')];
         const i = f.indexOf(document.activeElement as HTMLElement);
         e.preventDefault();
         f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();

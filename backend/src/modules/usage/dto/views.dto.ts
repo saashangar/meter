@@ -353,6 +353,26 @@ export class PriceView {
   @ApiProperty() effectiveFrom: Date;
 }
 
+export class CostItemView {
+  @ApiProperty({ example: 'telephony' }) item: string;
+}
+
+export class CostMixLineView {
+  @ApiProperty({ example: 'telephony' }) item: string;
+  @ApiProperty({ enum: CostKindValues }) kind: CostKind;
+  @ApiProperty({ example: 812.5, description: 'Units of the lines Meter priced' })
+  quantity: number;
+  @ApiProperty({ example: 0, description: 'Dollars of the lines sent as amounts' })
+  amount: number;
+}
+
+export class CostMixView {
+  @ApiProperty({ example: 812.5, description: 'Usage units of the events that served someone' })
+  units: number;
+  @ApiProperty({ example: 3 }) customers: number;
+  @ApiProperty({ type: [CostMixLineView] }) lines: CostMixLineView[];
+}
+
 // ========== Margins ==========
 export class MarginQuery {
   @ApiProperty({ example: '2026-11', description: 'Calendar month, UTC' })

@@ -27,6 +27,8 @@ const priceView = (row: PriceRow) => ({
 });
 
 const UNIQUE_VIOLATION = '23505';
+const DAY_MS = 86_400_000;
+const MIX_DAYS = 30;
 
 @Injectable()
 export class CostRepository {
@@ -64,6 +66,56 @@ export class CostRepository {
       }
       throw error;
     }
+  }
+
+  // ========== What gets consumed ==========
+  items() {
+    return this.db.conn
+      .selectDistinct({ item: costLines.item })
+      .from(costLines)
+      .orderBy(asc(costLines.item));
+  }
+
+  async mix(agentId: string) {
+    const now = new Date();
+    const recent = and(
+      eq(customers.agentId, agentId),
+      gte(usageEvents.timestamp, new Date(now.getTime() - MIX_DAYS * DAY_MS)),
+      lt(usageEvents.timestamp, now),
+    );
+    // setup work makes the agent ready: its events serve nobody
+    const serving = sql`exists (select 1 from ${costLines} where ${costLines.usageEventId} = ${usageEvents.id} and ${costLines.kind} = 'running')`;
+    const [totals] = await this.db.conn
+      .select({
+        units: sql<string>`coalesce(sum(${usageEvents.units}), 0)`,
+        customers: sql<string>`count(distinct ${usageEvents.customerId})`,
+      })
+      .from(usageEvents)
+      .innerJoin(customers, eq(customers.id, usageEvents.customerId))
+      .where(and(recent, sql`${usageEvents.eventType} <> 'TOKENS'`, serving));
+    const lines = await this.db.conn
+      .select({
+        item: costLines.item,
+        kind: costLines.kind,
+        quantity: sql<string>`coalesce(sum(${costLines.units}) filter (where ${costLines.priceId} is not null), 0)`,
+        amount: sql<string>`coalesce(sum(${costLines.amount}) filter (where ${costLines.priceId} is null), 0)`,
+      })
+      .from(costLines)
+      .innerJoin(usageEvents, eq(usageEvents.id, costLines.usageEventId))
+      .innerJoin(customers, eq(customers.id, usageEvents.customerId))
+      .where(recent)
+      .groupBy(costLines.item, costLines.kind)
+      .orderBy(asc(costLines.item));
+    return {
+      units: Number(totals.units),
+      customers: Number(totals.customers),
+      lines: lines.map((l) => ({
+        item: l.item,
+        kind: l.kind,
+        quantity: Number(l.quantity),
+        amount: Number(l.amount),
+      })),
+    };
   }
 
   // ========== One event ==========

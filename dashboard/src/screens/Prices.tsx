@@ -3,16 +3,28 @@ import type { PriceView } from '../api/generated/models';
 import { useSource } from '../data/context';
 import { itemName, niceDate, unitPrice } from '../lib/format';
 import { useArrival } from '../lib/arrival';
+import { agentPrompt } from '../lib/priceImport';
 import { go } from '../lib/route';
 import { Icon } from '../ui/icons';
+import { copyText, useOverlay } from '../ui/overlay';
+import { openImport } from './ImportPrices';
 
 /** What the providers charge, each price with the date it took effect. */
 export function Prices({ item: wanted, seq }: { item?: string; seq: number }) {
   const source = useSource();
   const [prices, setPrices] = useState<PriceView[] | null>(null);
+  const [round, setRound] = useState(0);
+  const [named, setNamed] = useState<string[]>([]);
   useEffect(() => {
     source.prices().then(setPrices, () => setPrices([]));
-  }, [source]);
+    source.costItems().then(setNamed, () => undefined);
+  }, [source, round]);
+  const overlay = useOverlay();
+  const copyPrompt = async () => {
+    const ok = await copyText(agentPrompt(prices ?? [], named));
+    overlay.toast(ok ? 'Prompt copied' : 'Couldn’t copy the prompt.');
+  };
+  const importPrices = () => openImport(overlay, source, () => setRound((r) => r + 1));
 
   useArrival(wanted ? `price-${wanted}` : undefined, seq, !!prices);
 
@@ -30,6 +42,10 @@ export function Prices({ item: wanted, seq }: { item?: string; seq: number }) {
         <div>
           <h1>Prices</h1>
           <p className="sub">What your providers charge you. A new price counts from its date; everything before it stays as it was.</p>
+        </div>
+        <div className="page-acts">
+          <button className="btn dark" onClick={importPrices}><Icon name="plus" />Import prices</button>
+          {prices && (items.length > 0 || named.length > 0) && <button className="btn" onClick={() => void copyPrompt()}><Icon name="copy" />Copy agent prompt</button>}
         </div>
       </div>
       <ul className="list">
@@ -52,7 +68,7 @@ export function Prices({ item: wanted, seq }: { item?: string; seq: number }) {
           </li>
         ))}
       </ul>
-      {prices && !items.length && <p className="note"><Icon name="tag" /><span>No prices yet. Add them with the API: POST /api/v1/admin/prices.</span></p>}
+      {prices && !items.length && <p className="note"><Icon name="tag" /><span>No prices yet. Send your first event, then import a price for each item it used. To add prices before that, use the API: POST /api/v1/admin/prices.</span></p>}
     </main>
   );
 }

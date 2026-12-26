@@ -1,8 +1,10 @@
+import type { CostMix } from 'meter-core';
 import type {
   BillCheckView,
   BuyerLinkView,
   BuyerView,
   CreateCustomerDto,
+  CreatePriceDto,
   CreatedCustomerView,
   CapListView,
   CapStatusView,
@@ -59,6 +61,12 @@ export interface MeterSource {
   cancelPlanChange(customerId: string): Promise<PlanChangeView>;
   timeline(customerId: string, month: string): Promise<TimelineView>;
   prices(): Promise<PriceView[]>;
+  /** A new dated price; earlier ones stay */
+  addPrice(dto: CreatePriceDto): Promise<PriceView>;
+  /** Every item a cost line has named */
+  costItems(): Promise<string[]>;
+  /** What an agent really consumed lately. Null in the demo, which has only examples. */
+  costMix(agentId: string): Promise<CostMix | null>;
   billCheck(month: string): Promise<BillCheckView>;
   enterBill(month: string, amount: number): Promise<BillCheckView>;
 

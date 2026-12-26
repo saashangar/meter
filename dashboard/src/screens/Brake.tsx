@@ -265,8 +265,8 @@ function CapsDialog({ close, source }: { close: () => void; source: ReturnType<t
   return (
     <>
       <DialogHead title="Caps" close={close} />
-      <p className="lead">Your app asks Meter before each new piece of work, and goes cheaper or hands off when a customer passes their cap. Work already started always finishes.</p>
-      {caps && !caps.length && <p className="note"><Icon name="stop" /><span>No caps yet. Set one on <TextLink to={spots.find}>a customer's page</TextLink>.</span></p>}
+      <p className="lead">Your app asks Meter before each new piece of work. Near a customer's cap Meter says to go cheaper, and at the cap to hand over to a person. Work already started always finishes.</p>
+      {caps && !caps.length && <p className="note"><Icon name="stop" /><span>No caps yet. <TextLink to={spots.find}>Find a customer</TextLink> and set one on their page.</span></p>}
       <ul className="levers caps-list">
         {(caps ?? []).map((c) => (
           <li key={c.customerId}>
@@ -296,7 +296,7 @@ function BrandDialog({ close, source }: { close: () => void; source: ReturnType<
   return (
     <>
       <DialogHead title="The page your customers see" close={close} />
-      <p className="lead">Each customer gets a link to their month: what the agent did and their bill, under your name. Cost, margin and providers never reach it. Make a link on <TextLink to={spots.find}>a customer's page</TextLink>.</p>
+      <p className="lead">Each customer gets a link to their month: what the agent did and their bill, under your name. Cost, margin and providers never reach it. To make a link, <TextLink to={spots.find}>find a customer</TextLink> and open their page.</p>
       <form className="form" onSubmit={async (e) => {
         e.preventDefault();
         try {

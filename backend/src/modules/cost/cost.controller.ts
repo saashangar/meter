@@ -15,6 +15,8 @@ import {
 } from '@nestjs/swagger';
 import { AdminOnly } from '../../auth/decorators';
 import {
+  CostItemView,
+  CostMixView,
   CreatePriceDto,
   EventDetailView,
   MarginQuery,
@@ -46,6 +48,24 @@ export class CostController {
   @ApiCreatedResponse({ type: PriceView })
   addPrice(@Body() dto: CreatePriceDto): Promise<PriceView> {
     return this.cost.addPrice(dto);
+  }
+
+  @Get('cost-items')
+  @ApiOperation({ summary: 'Every item a cost line has named' })
+  @ApiOkResponse({ type: [CostItemView] })
+  items(): Promise<CostItemView[]> {
+    return this.cost.items();
+  }
+
+  @Get('agents/:agentId/cost-mix')
+  @ApiOperation({
+    summary: "What an agent's customers consumed in the last 30 days, by item",
+  })
+  @ApiOkResponse({ type: CostMixView })
+  mix(
+    @Param('agentId', ParseUUIDPipe) agentId: string,
+  ): Promise<CostMixView> {
+    return this.cost.mix(agentId);
   }
 
   @Get('events/:id')
