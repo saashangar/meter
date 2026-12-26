@@ -5,6 +5,7 @@ import { money, thisMonth } from '../lib/format';
 import { useArrival } from '../lib/arrival';
 import { go } from '../lib/route';
 import { session } from '../lib/session';
+import { openAddCustomer } from '../screens/AddCustomer';
 import { openBuyerPage, openCaps, openLevers } from '../screens/Brake';
 import { DroidSmall } from './droid';
 import { useOverlay } from './overlay';
@@ -53,6 +54,7 @@ export function Top({ here, signedIn, demo, find, seq }: { here: string; signedI
 
 function Search() {
   const source = useSource();
+  const overlay = useOverlay();
   const [q, setQ] = useState('');
   const [all, setAll] = useState<MarginsView | null>(null);
   const [open, setOpen] = useState(false);
@@ -95,12 +97,17 @@ function Search() {
             setQ(e.target.value);
             setOpen(true);
           }}
+          // read again: a customer may have been added since
+          onFocus={() => setAll(null)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && hits[0]) pick(hits[0].customerId);
             if (e.key === 'Escape') setOpen(false);
           }}
         />
       </label>
+      <button className="btn icon plus" id="addBtn" aria-label="Add a customer" title="Add a customer" onClick={() => openAddCustomer(overlay, source)}>
+        <Icon name="plus" />
+      </button>
       <ul className="results" id="results" role="listbox" hidden={!open || !term}>
         {all && !hits.length && <li className="none">No customer by that name.</li>}
         {hits.map((c, i) => (

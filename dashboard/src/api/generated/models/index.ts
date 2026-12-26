@@ -48,6 +48,8 @@ export * from './createUsageEventDtoEventType';
 export * from './createUsageEventDtoOutcome';
 export * from './customerLeversView';
 export * from './customerMarginView';
+export * from './customerPayDto';
+export * from './customerPayDtoHow';
 export * from './customerView';
 export * from './declareLeversDto';
 export * from './deletedView';

@@ -174,6 +174,6 @@ export class UsageTestSeeder {
     const hash = hashApiKey(apiKey);
     const existing = await this.customers.findByApiKeyHash(hash);
     if (existing) return existing.id;
-    return (await this.customers.create(name, tier, hash, agentId)).id;
+    return (await this.customers.create(name, { tier }, hash, agentId)).id;
   }
 }

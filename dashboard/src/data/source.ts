@@ -2,6 +2,8 @@ import type {
   BillCheckView,
   BuyerLinkView,
   BuyerView,
+  CreateCustomerDto,
+  CreatedCustomerView,
   CapListView,
   CapStatusView,
   CustomerLeversView,
@@ -47,6 +49,8 @@ export interface MeterSource {
   /** Resolves when the key is right, rejects with a 401 ApiError when not. */
   signIn(adminKey: string): Promise<void>;
   margins(month: string): Promise<MarginsView>;
+  /** The API key comes back once */
+  createCustomer(dto: CreateCustomerDto): Promise<CreatedCustomerView>;
   needs(month: string): Promise<NeedsView>;
   feed(limit: number): Promise<FeedItemView[]>;
   leaveForNow(customerId: string, month: string): Promise<DismissalView>;

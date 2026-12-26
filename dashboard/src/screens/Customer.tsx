@@ -4,6 +4,7 @@ import type { LeverKey } from '../data/source';
 import { useSource } from '../data/context';
 import { clock, count, dayTitle, duration, itemName, money, monthName, niceDate, shiftMonth, thisMonth, unitPrice } from '../lib/format';
 import { useArrival } from '../lib/arrival';
+import { newKeys } from '../lib/newKeys';
 import { go, spots } from '../lib/route';
 import { eventTitle, tierName } from '../lib/words';
 import { Icon, kindIcon, type IconName } from '../ui/icons';
@@ -14,6 +15,7 @@ import { CapCard, LinkCard, leverWords, workOf } from './Brake';
 /** One customer's month: what they pay, cost and leave you, and every event. */
 export function Customer({ id, spot, seq }: { id: string; spot?: string; seq: number }) {
   const source = useSource();
+  const overlay = useOverlay();
   const [month, setMonth] = useState(thisMonth());
   const [view, setView] = useState<TimelineView | null>(null);
   const [prices, setPrices] = useState<PriceView[]>([]);
@@ -77,6 +79,16 @@ export function Customer({ id, spot, seq }: { id: string; spot?: string; seq: nu
           ))}
         </div>
       </div>
+      {newKeys.has(id) && (
+        <section className="card" id="key">
+          <h2>Their key</h2>
+          <p className="lead">Put this key on their events. {view.agentName} starts counting them when the first one arrives. It is shown only now.</p>
+          <div className="linkrow">
+            <code>{newKeys.get(id)}</code>
+            <button className="btn" onClick={() => copyText(newKeys.get(id)!).then((ok) => overlay.toast(ok ? 'Key copied' : 'Couldn’t copy. Select it and copy it by hand.'))}><Icon name="copy" />Copy</button>
+          </div>
+        </section>
+      )}
       <div className="cust-sum">
         <div><span>Pays</span><b>{money(view.charged)}</b></div>
         <div><span>Cost you</span><b>{money(view.cost)}</b></div>

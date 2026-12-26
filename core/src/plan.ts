@@ -19,6 +19,27 @@ export interface Usage {
   tokens: string | number; // whole tokens
 }
 
+/** What one customer pays, as a founder says it: a fee a month, a price a unit, or both. */
+export type Pay =
+  | { how: 'month'; monthly: number }
+  | { how: 'go'; rate: number }
+  | { how: 'both'; monthly: number; included: number; rate: number };
+
+/** The same as plan figures, so billing has one path. */
+export const planFigures = (pay: Pay) => ({
+  baseFee: pay.how === 'go' ? 0 : pay.monthly,
+  includedUnits: pay.how === 'both' ? pay.included : 0,
+  overageRate: pay.how === 'month' ? 0 : pay.rate,
+});
+
+/** A plan made for one customer: it bills them and is never offered to another. */
+export const OWN_TIER = 'OWN-';
+export const OWN_PLAN_NAMES: Record<Pay['how'], string> = {
+  month: 'Monthly',
+  go: 'Pay-as-you-go',
+  both: 'Monthly plus usage',
+};
+
 /** monthly = a flat fee, usage = pay as you go, both = a fee with metered overage. */
 export type PlanKind = 'monthly' | 'usage' | 'both';
 
@@ -79,7 +100,7 @@ const rate = (value: string | number) =>
   `$${Number(value).toLocaleString('en-US', { maximumFractionDigits: 4 })}`;
 
 const planName = (plan: Plan) =>
-  plan.tier ? `${plan.tier[0]}${plan.tier.slice(1).toLowerCase()} plan` : 'Plan';
+  plan.tier?.startsWith(OWN_TIER) ? 'Own price plan' : plan.tier ? `${plan.tier[0]}${plan.tier.slice(1).toLowerCase()} plan` : 'Plan';
 
 /**
  * The lines of an invoice. Empty lines are left out. TOTAL is always last

@@ -29,6 +29,10 @@ import {
   type DemoCustomer,
   type DemoEvent,
   type MarginPerson,
+  OWN_PLAN_NAMES,
+  OWN_TIER,
+  planFigures,
+  type Pay,
 } from 'meter-core';
 import type {
   BillCheckView,
@@ -83,6 +87,8 @@ interface Saved {
   // the forecast: when Rina's chats started climbing, and who is watched for what
   forecastAt: string | null;
   watches: Record<string, number>;
+  // customers added here, each with what they pay
+  added: { id: string; name: string; agentId: string; pay: Pay; at: string }[];
 }
 
 interface Plan {
@@ -95,6 +101,8 @@ interface Plan {
   overageRate: string;
   includedTokens: number;
   tokenOveragePerMillion: string;
+  /** made for one customer: never offered to another */
+  own?: boolean;
 }
 interface Customer {
   id: string;
@@ -131,6 +139,7 @@ const fresh = (now = new Date()): Saved => ({
   links: {},
   forecastAt: null,
   watches: {},
+  added: [],
 });
 
 function read(storage: Storage | null): Saved {
@@ -172,6 +181,21 @@ function build(saved: Saved): World {
     ...DEMO_CUSTOMERS.map((c) => customer(c, null)),
     ...saved.arrivals.map((a) => customer(a.customer, a.at)),
   ];
+  for (const a of saved.added) {
+    const figures = planFigures(a.pay);
+    const match = plans.find(
+      (p) =>
+        p.agentId === a.agentId && !p.own && Number(p.baseFee) === figures.baseFee && Number(p.overageRate) === figures.overageRate &&
+        (!figures.overageRate || p.includedUnits === figures.includedUnits),
+    );
+    const plan = match ?? {
+      id: planId(a.agentId, `${OWN_TIER}${a.id}`), agentId: a.agentId, tier: `${OWN_TIER}${a.id}`, name: OWN_PLAN_NAMES[a.pay.how],
+      baseFee: String(figures.baseFee), includedUnits: figures.includedUnits, overageRate: String(figures.overageRate),
+      includedTokens: 0, tokenOveragePerMillion: '0', own: true,
+    };
+    if (!match) plans.push(plan);
+    customers.push({ id: a.id, name: a.name, agentId: a.agentId, planId: plan.id, createdAt: a.at });
+  }
   const raw = [
     ...demoEvents(seeded),
     ...saved.arrivals.map((a) => arrivalEvent(a.customer, new Date(a.at))),
@@ -518,6 +542,14 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
     ...brake,
     signIn: async () => undefined,
     margins: async (month) => margins(month),
+    async createCustomer(dto) {
+      const name = dto.name.trim();
+      if (!name || !dto.pay || !DEMO_AGENTS.some((a) => a.slug === dto.agentId)) throw refused('A name, an agent and what they pay, please');
+      const id = `added-${Date.now().toString(36)}`;
+      change((s) => s.added.push({ id, name, agentId: dto.agentId!, pay: dto.pay as Pay, at: new Date().toISOString() }));
+      const c = customerOf(id);
+      return { id, name, agentId: c.agentId, plan: world.plans.find((p) => p.id === c.planId)!.tier, apiKey: `mtr_demo_${id}` };
+    },
     async needs(month) {
       const m = margins(month);
       const { usage } = usageOf(month);
@@ -532,7 +564,7 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
           const c = customerOf(row.customerId);
           const pick = suggestPlan(
             { planId: c.planId, charged: row.charged, cost: row.cost },
-            world.plans.filter((p) => p.agentId === c.agentId),
+            world.plans.filter((p) => p.agentId === c.agentId && !p.own),
             usage.get(c.id) ?? { units: '0', tokens: '0' },
           );
           return {

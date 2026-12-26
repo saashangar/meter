@@ -4,20 +4,22 @@ import {
   ArrayMaxSize,
   IsArray,
   IsDateString,
-  IsInt,
-  Matches,
-  Min,
-  ValidateNested,
   IsIn,
-  Max,
-  ValidateBy,
+  IsInt,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsPositive,
   IsString,
   IsUUID,
+  Matches,
+  Max,
   MaxLength,
+  Min,
+  ValidateBy,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
 // ========== Enums ==========
@@ -341,6 +343,33 @@ export class CreateUsageEventDto extends UsageEventEntity {
   cost_lines?: CostLineDto[];
 }
 
+export class CustomerPayDto {
+  @ApiProperty({ enum: ['month', 'go', 'both'] })
+  @IsIn(['month', 'go', 'both'])
+  how: 'month' | 'go' | 'both';
+
+  @ApiProperty({ required: false, example: 149, description: 'Dollars a month, for month and both' })
+  @ValidateIf((o) => o.how !== 'go')
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(1_000_000)
+  monthly?: number;
+
+  @ApiProperty({ required: false, example: 0.4, description: 'Dollars a unit, for go; for each unit past what is included, for both' })
+  @ValidateIf((o) => o.how !== 'month')
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0.0001)
+  @Max(100_000)
+  rate?: number;
+
+  @ApiProperty({ required: false, example: 500, description: 'Units in the monthly price, for both' })
+  @ValidateIf((o) => o.how === 'both')
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000_000)
+  included?: number;
+}
+
 export class CreateCustomerDto {
   @ApiProperty({ example: 'Acme AI' })
   @IsString()
@@ -350,10 +379,24 @@ export class CreateCustomerDto {
 
   @ApiProperty({
     example: 'BASIC',
-    description: "Tier of one of the agent's plans",
+    required: false,
+    description: "Tier of one of the agent's plans. Send this or `pay`",
   })
+  @ValidateIf((o) => o.plan !== undefined || !o.pay)
   @Matches(/^[A-Za-z0-9_-]{1,40}$/)
-  plan: string;
+  plan?: string;
+
+  @ApiProperty({
+    type: CustomerPayDto,
+    required: false,
+    description:
+      'What this customer pays, instead of `plan`. An offered plan of the agent with the same figures is used; otherwise one is made for them alone',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => CustomerPayDto)
+  pay?: CustomerPayDto;
 
   @ApiProperty({
     required: false,

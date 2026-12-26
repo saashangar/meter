@@ -1,3 +1,5 @@
+import { OWN_TIER } from 'meter-core';
+
 // How an event reads, from the agent's kind and the outcome label. Labels
 // only: Meter never has the words that were said.
 
@@ -28,4 +30,4 @@ export const workNoun = (kind: string) =>
   ({ voice: 'calls', chatbot: 'chats', coding: 'runs', image: 'images', support: 'tickets' } as Record<string, string>)[kind] ?? 'work';
 
 /** TEAM → Team */
-export const tierName = (tier: string) => tier.charAt(0) + tier.slice(1).toLowerCase();
+export const tierName = (tier: string) => (tier.startsWith(OWN_TIER) ? 'their own price' : tier.charAt(0) + tier.slice(1).toLowerCase());

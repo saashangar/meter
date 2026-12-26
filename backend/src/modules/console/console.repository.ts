@@ -124,7 +124,10 @@ export class ConsoleRepository {
       const used = usage.get(row.customerId) ?? { units: '0', tokens: '0' };
       const pick = suggestPlan(
         { planId: person.planId, charged: row.charged, cost: row.cost },
-        plans.filter((p) => p.agentId === row.agentId) as unknown as (Plan &
+        // a plan made for one customer is never offered to another
+        plans.filter(
+          (p) => p.agentId === row.agentId && p.isActive !== false,
+        ) as unknown as (Plan &
           PlanRow)[],
         used,
       );

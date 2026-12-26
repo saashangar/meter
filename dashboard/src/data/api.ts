@@ -1,3 +1,4 @@
+import { adminCreate } from '../api/generated/admin/admin';
 import {
   consoleBillCheck,
   consoleCancelPlanChange,
@@ -44,6 +45,7 @@ export function apiSource(adminKey: () => string | null): MeterSource {
       await consoleWhoami(as(key));
     },
     margins: async (month) => (await costMargins({ month }, as())).data,
+    createCustomer: async (dto) => (await adminCreate(dto, as())).data,
     needs: async (month) => (await consoleNeeds({ month }, as())).data,
     feed: async (limit) => (await consoleFeed({ limit }, as())).data,
     leaveForNow: async (customerId, month) =>
