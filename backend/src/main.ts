@@ -55,9 +55,9 @@ async function bootstrap() {
   setupSwagger(app);
   // }
 
-  await app.listen(configService.port);
+  await app.listen(configService.port, configService.host);
 
-  logger.log(`App Started on http://localhost:${configService.port}/api`);
+  logger.log(`App Started on http://${configService.host}:${configService.port}/api`);
 
   if (module.hot) {
     module.hot.accept();

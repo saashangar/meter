@@ -70,6 +70,7 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       APP_PORT: "5180"
+      APP_HOST: "0.0.0.0"
       ADMIN_API_KEY: ${ADMIN_API_KEY:-local-admin-key}
       SEED_DEMO: ${SEED_DEMO:-true}
       DEMO_API_KEY: ${DEMO_API_KEY:-local-demo-key}

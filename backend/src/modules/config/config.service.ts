@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Env, Section } from 'atenv';
 import { IsOptional } from 'class-validator';
-import { requirePort } from '../../env';
+import { requireHost, requirePort } from '../../env';
 
 class S3Settings {
   @Env('S3_ENDPOINT')
@@ -24,6 +24,7 @@ class S3Settings {
 @Injectable()
 export class ConfigService {
   readonly port = requirePort('APP_PORT');
+  readonly host = requireHost('APP_HOST');
 
   @Section(() => S3Settings)
   s3: S3Settings;
