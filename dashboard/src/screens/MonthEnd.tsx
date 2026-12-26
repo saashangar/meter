@@ -4,6 +4,7 @@ import { useSource } from '../data/context';
 import { money, monthTitle, shiftMonth, thisMonth } from '../lib/format';
 import { go } from '../lib/route';
 import { Icon } from '../ui/icons';
+import { TextLink } from '../ui/TextLink';
 
 const MONTHS_BACK = 3;
 
@@ -95,8 +96,8 @@ function Verdict({ c }: { c: BillCheckView }) {
         {c.match
           ? `Within ${pct}%. You can trust the numbers for ${monthTitle(c.month)}.`
           : under
-            ? `That's ${pct}% off. Usually it's a price that changed and isn't in Prices, or work that never sent an event.`
-            : `That's ${pct}% off. Usually it's an old price still in Prices, or a credit your provider gave you.`}
+            ? <>That's {pct}% off. Usually it's a price that changed and isn't in <TextLink to="prices">Prices</TextLink>, or work that never sent an event.</>
+            : <>That's {pct}% off. Usually it's an old price still in <TextLink to="prices">Prices</TextLink>, or a credit your provider gave you.</>}
       </p>
       <div className="bars">
         <div><span>Your bill</span><span><i style={{ display: 'block', width: `${(c.bill / top) * 100}%` }} /></span><span>{money(c.bill)}</span></div>

@@ -5,6 +5,7 @@ import { go } from '../lib/route';
 import { KINDS, type Kind } from '../lib/kinds';
 import { Icon, type IconName } from '../ui/icons';
 import { Odo } from '../ui/Odo';
+import { TextLink } from '../ui/TextLink';
 
 // Works before anything is connected: example provider prices per kind of
 // agent, and the founder's own guesses on the sliders.
@@ -98,7 +99,7 @@ export function Calculator({ signedIn }: { signedIn: boolean }) {
               </li>
             ))}
           </ul>
-          <p className="stamp">Example provider prices. Swap in your own once you're connected.</p>
+          <p className="stamp">Example provider prices. <TextLink to="prices">Swap in your own</TextLink> once you're connected.</p>
         </div>
         <button className="btn dark big go" onClick={() => go(signedIn ? 'center' : 'signin')}>See it running</button>
       </div>

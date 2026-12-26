@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react';
 import type { PriceView } from '../api/generated/models';
 import { useSource } from '../data/context';
 import { itemName, niceDate, unitPrice } from '../lib/format';
+import { useArrival } from '../lib/arrival';
 import { go } from '../lib/route';
 import { Icon } from '../ui/icons';
 
 /** What the providers charge, each price with the date it took effect. */
-export function Prices() {
+export function Prices({ item: wanted, seq }: { item?: string; seq: number }) {
   const source = useSource();
   const [prices, setPrices] = useState<PriceView[] | null>(null);
   useEffect(() => {
     source.prices().then(setPrices, () => setPrices([]));
   }, [source]);
+
+  useArrival(wanted ? `price-${wanted}` : undefined, seq, !!prices);
 
   const now = new Date().toISOString();
   const items = [...new Set((prices ?? []).map((p) => p.item))].map((item) => {
@@ -31,7 +34,7 @@ export function Prices() {
       </div>
       <ul className="list">
         {items.map(({ item, current, next, past }) => (
-          <li className="price-row" key={item}>
+          <li className="price-row" key={item} id={`price-${item}`}>
             <details>
               <summary>
                 <span className="ic"><Icon name="tag" /></span>

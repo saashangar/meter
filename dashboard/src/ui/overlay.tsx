@@ -37,6 +37,13 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
     },
   };
 
+  // a link followed from inside a dialog leaves the dialog behind
+  useEffect(() => {
+    const leave = () => setDialog(null);
+    addEventListener('hashchange', leave);
+    return () => removeEventListener('hashchange', leave);
+  }, []);
+
   useEffect(() => {
     if (!dialog) return;
     const first = box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? box.current?.querySelector('button');
@@ -44,7 +51,7 @@ export function OverlayProvider({ children }: { children: ReactNode }) {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
       if (e.key === 'Tab' && box.current) {
-        const f = [...box.current.querySelectorAll<HTMLElement>('button,input,select')];
+        const f = [...box.current.querySelectorAll<HTMLElement>('a[href],button,input,select')];
         const i = f.indexOf(document.activeElement as HTMLElement);
         e.preventDefault();
         f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();

@@ -20,7 +20,8 @@ export function SignIn() {
     try {
       await source.signIn(key.trim());
       session.signIn(key.trim());
-      go('center');
+      // a link may have asked for a screen behind the key: stay on it
+      if (['', 'signin', 'calc'].includes(location.hash.slice(1).split('/')[0])) go('center');
     } catch (err) {
       setError(err instanceof ApiError && err.status === 401 ? "That key doesn't open this Meter." : "Can't reach the Meter API.");
     } finally {

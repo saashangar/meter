@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentMarginView, CapView, FeedItemView, ForecastView, ForecastsView, MarginsView, NeedView, NeedsView } from '../api/generated/models';
 import { useSource } from '../data/context';
 import { andList, money, monthName, thisMonth } from '../lib/format';
-import { go } from '../lib/route';
+import { go, spots } from '../lib/route';
 import { didWhat, tierName, workNoun } from '../lib/words';
 import { DroidOffDuty } from '../ui/droid';
 import { Icon, kindIcon, kindName } from '../ui/icons';
 import { Odo } from '../ui/Odo';
 import { DialogHead, useOverlay } from '../ui/overlay';
+import { TextLink } from '../ui/TextLink';
 import type { LeverStateView } from '../api/generated/models';
 import type { LeverKey } from '../data/source';
 import { askLever, leverWords, workOf } from './Brake';
@@ -160,8 +161,9 @@ export function Center() {
   const pulled = (n: NeedView) => n.levers.filter((l) => l.pullId);
   const capLine = (n: NeedView) => {
     const w = workOf(n.agentKind);
-    if (n.decision === 'go_cheap') return ` Past the first point of their cap: your app sends new ${w.many} to the cheaper model.`;
-    if (n.decision === 'hand_off') return ` At their cap: ${w.hand}.`;
+    const cap = (words: string) => <TextLink to={spots.cap(n.customerId)}>{words}</TextLink>;
+    if (n.decision === 'go_cheap') return <> Past {cap('the first point of their cap')}: your app sends new {w.many} to the cheaper model.</>;
+    if (n.decision === 'hand_off') return <> At {cap('their cap')}: {w.hand}.</>;
     return '';
   };
 
@@ -338,7 +340,7 @@ export function Center() {
                   <Icon name={n.kind === 'setup' ? 'refresh' : n.nextPlan ? 'tag' : 'x'} />
                   <span>
                     {n.kind === 'setup' ? leverWords('reread', 'weekly', n.customerName, n.agentKind).done : n.nextPlan
-                      ? `${n.customerName} moves to ${n.nextPlan.name ?? tierName(n.nextPlan.tier)} from their next period.`
+                      ? <>{n.customerName} moves to <TextLink to={spots.plan(n.customerId)}>{n.nextPlan.name ?? tierName(n.nextPlan.tier)}</TextLink> from their next period.</>
                       : `Left ${n.customerName} for now. Back here next month if they still cost you more than they pay.`}
                   </span>
                   <button
@@ -383,7 +385,7 @@ export function Center() {
               </li>
             ))}
           </ul>
-          <p className="priced">{monthName(month)} events, each costed at the provider price in force on its day.</p>
+          <p className="priced">{monthName(month)} events, each costed at the <TextLink to="prices">provider price</TextLink> in force on its day.</p>
         </section>
       </div>
     </main>
@@ -469,7 +471,7 @@ function Rows({ margins, only, close }: { margins: MarginsView; only?: AgentMarg
           </tbody>
         </table>
       </div>
-      <p className="stamp">Each event is costed at the provider price in force on its day. Made, setup and running are rounded to the dollar.</p>
+      <p className="stamp">Each event is costed at the <TextLink to="prices">provider price</TextLink> in force on its day. Made, setup and running are rounded to the dollar.</p>
     </>
   );
 }

@@ -1,22 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { CapChangeView, LeverPullView, PriceView, TimelineEventView, TimelineView } from '../api/generated/models';
 import type { LeverKey } from '../data/source';
 import { useSource } from '../data/context';
 import { clock, count, dayTitle, duration, itemName, money, monthName, niceDate, shiftMonth, thisMonth, unitPrice } from '../lib/format';
-import { go } from '../lib/route';
+import { useArrival } from '../lib/arrival';
+import { go, spots } from '../lib/route';
 import { eventTitle, tierName } from '../lib/words';
 import { Icon, kindIcon, type IconName } from '../ui/icons';
 import { copyText, useOverlay } from '../ui/overlay';
+import { TextLink } from '../ui/TextLink';
 import { CapCard, LinkCard, leverWords, workOf } from './Brake';
 
 /** One customer's month: what they pay, cost and leave you, and every event. */
-export function Customer({ id }: { id: string }) {
+export function Customer({ id, spot, seq }: { id: string; spot?: string; seq: number }) {
   const source = useSource();
   const [month, setMonth] = useState(thisMonth());
   const [view, setView] = useState<TimelineView | null>(null);
   const [prices, setPrices] = useState<PriceView[]>([]);
   const [missing, setMissing] = useState(false);
   const [round, setRound] = useState(0);
+  const [capDrawn, setCapDrawn] = useState(false);
+
+  // the cap and the plan are shown for this month only
+  useEffect(() => {
+    if (spot) setMonth(thisMonth());
+  }, [spot, seq]);
+  useArrival(spot, seq, spot === 'cap' ? capDrawn && month === thisMonth() : !!view);
 
   useEffect(() => {
     let live = true;
@@ -74,9 +83,9 @@ export function Customer({ id }: { id: string }) {
         {view.losing
           ? <div className="loss"><span>You lose</span><b>{money(view.loss)}</b></div>
           : <div><span>You keep</span><b>{money(view.keep)}</b></div>}
-        <small>{monthName(month)}{current ? ' so far' : ''}, each event at the price in force on its day</small>
+        <small>{monthName(month)}{current ? ' so far' : ''}, each event at the <TextLink to="prices">price in force</TextLink> on its day</small>
       </div>
-      <div className="howpay">
+      <div className="howpay" id="plan">
         <span className="ic"><Icon name="tag" /></span>
         <span>
           <b>On {view.currentPlan.name ?? tierName(view.currentPlan.tier)}</b>
@@ -85,7 +94,7 @@ export function Customer({ id }: { id: string }) {
       </div>
       {current && (
         <div className="care">
-          <CapCard customerId={id} kind={view.agentKind} onChange={() => setRound((r) => r + 1)} />
+          <CapCard customerId={id} kind={view.agentKind} onChange={() => setRound((r) => r + 1)} onDrawn={setCapDrawn} />
           <LinkCard customerId={id} name={view.customerName} />
         </div>
       )}
@@ -96,7 +105,7 @@ export function Customer({ id }: { id: string }) {
           <ol className="tl">
             {events.map((m) =>
               'e' in m ? <Row key={m.e.id} e={m.e} kind={view.agentKind} unitOf={unitOf} />
-                : 'c' in m ? <Moment key={m.c.id} at={m.at} {...changeWords(m.c, view.agentKind, view.customerName)} />
+                : 'c' in m ? <Moment key={m.c.id} at={m.at} {...changeWords(m.c, view.agentKind, view.customerName, id)} />
                   : <Moment key={m.p.id + m.p.status} at={m.at} {...pullWords(m.p, view.agentKind, view.customerName)} />,
             )}
           </ol>
@@ -168,7 +177,7 @@ function Row({ e, kind, unitOf }: { e: TimelineEventView; kind: string; unitOf: 
               </li>
             ))}
           </ul>
-          <p>{priced ? `Provider prices as of ${niceDate(priced)}.` : 'Costs as your app sent them.'}</p>
+          <p>{priced ? <><TextLink to={spots.price(e.costLines.find((l) => l.priceEffectiveFrom === priced)!.item)}>Provider prices</TextLink> as of {niceDate(priced)}.</> : 'Costs as your app sent them.'}</p>
         </div>
       </div>
     </li>
@@ -177,10 +186,10 @@ function Row({ e, kind, unitOf }: { e: TimelineEventView; kind: string; unitOf: 
 
 const firstName = (name: string) => name.split(/[’']/)[0];
 
-function changeWords(c: CapChangeView, kind: string, name: string): { icon: IconName; title: string; sub: string } {
+function changeWords(c: CapChangeView, kind: string, name: string, id: string): { icon: IconName; title: string; sub: ReactNode } {
   const w = workOf(kind);
-  if (c.to === 'go_cheap') return { icon: 'swap', title: 'Switched to the cheaper model', sub: `${name} passed the cap's first point. New ${w.many} only.` };
-  if (c.to === 'hand_off') return { icon: 'person', title: 'Handed off', sub: `${name} reached the cap: ${w.hand}.` };
+  if (c.to === 'go_cheap') return { icon: 'swap', title: 'Switched to the cheaper model', sub: <>{name} passed <TextLink to={spots.cap(id)}>the cap's first point</TextLink>. New {w.many} only.</> };
+  if (c.to === 'hand_off') return { icon: 'person', title: 'Handed off', sub: <>{name} reached <TextLink to={spots.cap(id)}>the cap</TextLink>: {w.hand}.</> };
   return { icon: 'check', title: 'Back under the cap', sub: `New ${w.many} run as usual.` };
 }
 
@@ -191,7 +200,7 @@ function pullWords(p: LeverPullView, kind: string, name: string): { icon: IconNa
     : { icon: words.icon, title: words.label, sub: `Your app took it. ${words.done}` };
 }
 
-function Moment({ at, icon, title, sub }: { at: string; icon: IconName; title: string; sub: string }) {
+function Moment({ at, icon, title, sub }: { at: string; icon: IconName; title: string; sub: ReactNode }) {
   return (
     <li>
       <time dateTime={at}>{clock(at)}</time>

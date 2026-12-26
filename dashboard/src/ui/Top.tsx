@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MarginsView } from '../api/generated/models';
 import { useSource } from '../data/context';
 import { money, thisMonth } from '../lib/format';
+import { useArrival } from '../lib/arrival';
 import { go } from '../lib/route';
 import { session } from '../lib/session';
 import { openBuyerPage, openCaps, openLevers } from '../screens/Brake';
@@ -23,7 +24,8 @@ const BRAKE: [IconName, string, typeof openLevers][] = [
   ['eye', 'Buyer page', openBuyerPage],
 ];
 
-export function Top({ here, signedIn, demo }: { here: string; signedIn: boolean; demo: boolean }) {
+export function Top({ here, signedIn, demo, find, seq }: { here: string; signedIn: boolean; demo: boolean; find: boolean; seq: number }) {
+  useArrival(find ? 'q' : undefined, seq, signedIn);
   const calc = here === 'calc';
   return (
     <header className="top" id="top">

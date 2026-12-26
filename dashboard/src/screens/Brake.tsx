@@ -3,9 +3,10 @@ import type { BuyerLinkView, CapStatusView, CapView } from '../api/generated/mod
 import { useSource } from '../data/context';
 import type { LeverKey } from '../data/source';
 import { money, niceDate } from '../lib/format';
-import { go } from '../lib/route';
+import { go, spots } from '../lib/route';
 import { Icon, kindIcon, type IconName } from '../ui/icons';
 import { copyText, DialogHead, useOverlay } from '../ui/overlay';
+import { TextLink } from '../ui/TextLink';
 
 // The brake on the founder's side: a customer's cap, the levers, and the
 // buyer's link. Meter never switches a model itself; it answers the
@@ -55,7 +56,7 @@ export function askLever(overlay: ReturnType<typeof useOverlay>, words: ReturnTy
 }
 
 /** The cap card on a customer's page: where they stand, and what happens at each point. */
-export function CapCard({ customerId, kind, onChange }: { customerId: string; kind: string; onChange?: () => void }) {
+export function CapCard({ customerId, kind, onChange, onDrawn }: { customerId: string; kind: string; onChange?: () => void; onDrawn?: (drawn: boolean) => void }) {
   const source = useSource();
   const overlay = useOverlay();
   const [status, setStatus] = useState<CapStatusView | null>(null);
@@ -65,6 +66,10 @@ export function CapCard({ customerId, kind, onChange }: { customerId: string; ki
   useEffect(() => {
     source.cap(customerId).then(setStatus, () => undefined);
   }, [source, customerId]);
+  useEffect(() => {
+    onDrawn?.(!!status);
+    return () => onDrawn?.(false);
+  }, [status, onDrawn]);
   if (!status) return <section className="card" aria-busy="true"><h2>Cap</h2></section>;
 
   const apply = async (next: CapView | null, remember: boolean) => {
@@ -261,7 +266,7 @@ function CapsDialog({ close, source }: { close: () => void; source: ReturnType<t
     <>
       <DialogHead title="Caps" close={close} />
       <p className="lead">Your app asks Meter before each new piece of work, and goes cheaper or hands off when a customer passes their cap. Work already started always finishes.</p>
-      {caps && !caps.length && <p className="note"><Icon name="stop" /><span>No caps yet. Set one on a customer's page.</span></p>}
+      {caps && !caps.length && <p className="note"><Icon name="stop" /><span>No caps yet. Set one on <TextLink to={spots.find}>a customer's page</TextLink>.</span></p>}
       <ul className="levers caps-list">
         {(caps ?? []).map((c) => (
           <li key={c.customerId}>
@@ -291,7 +296,7 @@ function BrandDialog({ close, source }: { close: () => void; source: ReturnType<
   return (
     <>
       <DialogHead title="The page your customers see" close={close} />
-      <p className="lead">Each customer gets a link to their month: what the agent did and their bill, under your name. Cost, margin and providers never reach it. Make a link on a customer's page.</p>
+      <p className="lead">Each customer gets a link to their month: what the agent did and their bill, under your name. Cost, margin and providers never reach it. Make a link on <TextLink to={spots.find}>a customer's page</TextLink>.</p>
       <form className="form" onSubmit={async (e) => {
         e.preventDefault();
         try {

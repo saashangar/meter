@@ -1,9 +1,11 @@
+import type { ReactNode } from 'react';
 import type { CapView, ForecastView } from '../api/generated/models';
 import { money } from '../lib/format';
-import { go } from '../lib/route';
+import { go, spots } from '../lib/route';
 import { workNoun } from '../lib/words';
 import { Icon } from '../ui/icons';
 import { DialogHead, type useOverlay } from '../ui/overlay';
+import { TextLink } from '../ui/TextLink';
 import { workOf } from './Brake';
 
 // A cap the forecast offers: cheaper at the price, a person past the loss line
@@ -144,13 +146,15 @@ export function askCap(overlay: ReturnType<typeof useOverlay>, f: ForecastView, 
 }
 
 /** The line a forecast folds into once you have answered it. */
-export function answered(f: ForecastView): { icon: 'stop' | 'bell'; text: string } | null {
-  if (f.cap) return { icon: 'stop', text: capText(f.customerName, f.agentName, f.cap) };
+export function answered(f: ForecastView): { icon: 'stop' | 'bell'; text: ReactNode } | null {
+  if (f.cap) return { icon: 'stop', text: capText(f.customerId, f.customerName, f.agentName, f.cap) };
   if (f.watch != null) return { icon: 'bell', text: `Meter will tell you if ${f.customerName} passes ${money(f.watch, false)} this month.` };
   return null;
 }
 
-const capText = (name: string, agent: string, cap: CapView) =>
-  cap.measure === 'money'
-    ? `${name} is capped at ${money(cap.limit, false)}. Past ${money(cap.goCheapFrom, false)}, ${agent} uses the cheaper model.`
-    : `${name} has a cap of ${cap.limit.toLocaleString('en-US')} events.`;
+const capText = (id: string, name: string, agent: string, cap: CapView) =>
+  cap.measure === 'money' ? (
+    <>{name} is <TextLink to={spots.cap(id)}>capped at {money(cap.limit, false)}</TextLink>. Past {money(cap.goCheapFrom, false)}, {agent} uses the cheaper model.</>
+  ) : (
+    <>{name} has <TextLink to={spots.cap(id)}>a cap of {cap.limit.toLocaleString('en-US')} events</TextLink>.</>
+  );

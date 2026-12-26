@@ -34,14 +34,14 @@ export function App({ source }: { source: MeterSource }) {
     <SourceContext.Provider value={source}>
       <OverlayProvider>
         <Sprite />
-        {name !== 'signin' && name !== 'see' && <Top here={name} signedIn={signedIn} demo={demo} />}
+        {name !== 'signin' && name !== 'see' && <Top here={name} signedIn={signedIn} demo={demo} find={name === 'center' && route.id === 'find'} seq={route.seq} />}
         {name === 'calc' && <Calculator signedIn={signedIn} />}
         {name === 'signin' && <SignIn />}
         {name === 'center' && <Center />}
-        {name === 'c' && <Customer id={route.id!} key={route.id} />}
-        {name === 'see' && <See id={route.id!} key={route.id} />}
+        {name === 'c' && <Customer id={route.id!} key={route.id} spot={route.spot} seq={route.seq} />}
+        {name === 'see' && <See id={route.id!} key={route.id} spot={route.spot} seq={route.seq} />}
         {name === 'month' && <MonthEnd />}
-        {name === 'prices' && <Prices />}
+        {name === 'prices' && <Prices item={route.id} seq={route.seq} />}
         {demo && <DemoTag />}
       </OverlayProvider>
     </SourceContext.Provider>
