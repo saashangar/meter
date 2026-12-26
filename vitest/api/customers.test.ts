@@ -47,6 +47,8 @@ describe('a customer created with what they pay', () => {
       (n: { customerId: string }) => n.customerId === f.customerId,
     );
     expect(need.suggestedPlan).toBeNull();
+    // a loss left behind would head Needs you, above the seeded story the browser tests read
+    expect((await call('DELETE', `/usage/${f.customerId}`, admin)).status).toBe(200);
   });
 
   it.each([

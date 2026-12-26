@@ -37,7 +37,7 @@ test.describe('the console', () => {
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page).toHaveURL(/#c\/[0-9a-f-]{36}$/);
     await expect(page.locator('.cust-sum')).toContainText('$199.00');
-    await expect(page.locator('#key code')).not.toBeEmpty();
+    await expect(page.locator('#key .linkrow code')).not.toBeEmpty();
     await findable(page, name);
     // the key is shown once
     await page.reload();

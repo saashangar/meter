@@ -89,6 +89,8 @@ test.describe('the console', () => {
     expect(responses.join('')).not.toMatch(/cost|margin|provider|price/i);
 
     await link.getByRole('button', { name: 'Revoke' }).click();
+    // the click only sends it: wait for the card to say it is done
+    await expect(link).toContainText('No link yet.');
     await page2.reload();
     await expect(page2.locator('.phone')).toContainText('This link has stopped working');
     await buyer.close();
