@@ -29,3 +29,14 @@ a.textlink{color:inherit;text-decoration:underline;text-underline-offset:3px;fon
 .needs .more-needs{list-style:none;display:flex;justify-content:center}
 .menu .menu-link{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:8px 12px;border-radius:17px;font-weight:500;color:inherit;text-decoration:none;transition:background-color .15s,transform .2s var(--ease)}
 .menu .menu-link:hover{background:var(--paper);transform:translateX(2px)}
+/* a new customer's first event */
+.curl{margin-top:14px;background:var(--ink);color:var(--sheet);border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.curl pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:500 13px/1.7 ui-monospace,"Ubuntu Sans Mono","DejaVu Sans Mono",monospace}
+.curl .btn{align-self:flex-end;min-height:40px;padding:8px 14px;font-size:14px;color:var(--ink)}
+#key .numbers-only{margin:12px 0 0}
+.arrive{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;margin-top:18px;background:var(--paper);border-radius:18px;padding:20px}
+.arrive .ready{width:64px;height:64px}
+.arrive p{margin:0;display:flex;gap:8px;align-items:center;color:var(--soft)}
+.arrive p b{color:var(--ink)}
+.arrive .btn{margin-top:8px}
+#key{margin-top:14px}

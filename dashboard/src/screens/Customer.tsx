@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { isTestEvent } from 'meter-core';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { CapChangeView, LeverPullView, PriceView, TimelineEventView, TimelineView } from '../api/generated/models';
 import type { LeverKey } from '../data/source';
 import { useSource } from '../data/context';
@@ -11,6 +12,7 @@ import { Icon, kindIcon, type IconName } from '../ui/icons';
 import { copyText, useOverlay } from '../ui/overlay';
 import { TextLink } from '../ui/TextLink';
 import { CapCard, LinkCard, leverWords, workOf } from './Brake';
+import { Connect } from './Connect';
 
 /** One customer's month: what they pay, cost and leave you, and every event. */
 export function Customer({ id, spot, seq }: { id: string; spot?: string; seq: number }) {
@@ -22,6 +24,7 @@ export function Customer({ id, spot, seq }: { id: string; spot?: string; seq: nu
   const [missing, setMissing] = useState(false);
   const [round, setRound] = useState(0);
   const [capDrawn, setCapDrawn] = useState(false);
+  const reload = useCallback(() => setRound((r) => r + 1), []);
 
   // the cap and the plan are shown for this month only
   useEffect(() => {
@@ -87,6 +90,7 @@ export function Customer({ id, spot, seq }: { id: string; spot?: string; seq: nu
             <code>{newKeys.get(id)}</code>
             <button className="btn" onClick={() => copyText(newKeys.get(id)!).then((ok) => overlay.toast(ok ? 'Key copied' : 'Couldn’t copy. Select it and copy it by hand.'))}><Icon name="copy" />Copy</button>
           </div>
+          <Connect id={id} apiKey={newKeys.get(id)!} kind={view.agentKind} onLanded={reload} />
         </section>
       )}
       <div className="cust-sum">
@@ -161,7 +165,7 @@ function Row({ e, kind, unitOf }: { e: TimelineEventView; kind: string; unitOf: 
         <button className="call-row" aria-expanded={open} aria-controls={more} onClick={() => setOpen(!open)}>
           <span className={`ic ${ic[0]}`} role="img" aria-label={ic[2]}><Icon name={ic[1]} /></span>
           <span className="what">
-            <b>{eventTitle(kind, e.outcome, setup)}</b>
+            <b>{isTestEvent(e.eventId) ? 'Test event' : eventTitle(kind, e.outcome, setup)}</b>
           </span>
           <span className="dur">{e.durationMs !== null && <><Icon name="clock" /><span className="sr">Duration </span>{duration(e.durationMs)}</>}</span>
           <span className="cost"><span className="sr">Cost </span>{money(e.cost.total)}</span>
@@ -176,6 +180,7 @@ function Row({ e, kind, unitOf }: { e: TimelineEventView; kind: string; unitOf: 
           </div>
         )}
         <div className="more" id={more} hidden={!open}>
+          {isTestEvent(e.eventId) ? <p>A test from this page. It costs nothing and isn’t billed.</p> : <>
           <ul>
             {e.costLines.map((l, i) => (
               <li key={i}>
@@ -190,6 +195,7 @@ function Row({ e, kind, unitOf }: { e: TimelineEventView; kind: string; unitOf: 
             ))}
           </ul>
           <p>{priced ? <><TextLink to={spots.price(e.costLines.find((l) => l.priceEffectiveFrom === priced)!.item)}>Provider prices</TextLink> as of {niceDate(priced)}.</> : 'Costs as your app sent them.'}</p>
+          </>}
         </div>
       </div>
     </li>

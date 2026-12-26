@@ -372,7 +372,9 @@ button.odo:hover{transform:translateY(-2px);box-shadow:0 14px 24px -12px rgba(70
 .signin .form{text-align:left;margin-top:24px}
 .signin .field input:disabled{color:var(--soft);cursor:default}
 .signin .btn.big{width:100%}
-.signin .alt{margin-top:22px;display:flex;justify-content:center}
+.signin .alt{margin-top:22px;display:flex;justify-content:center;flex-wrap:wrap;gap:4px}
+a.btn{text-decoration:none;color:inherit}
+a.btn.dark{color:var(--sheet)}
 .signin .alt .btn{color:var(--soft);font-weight:500;font-size:14px}
 
 /* ---------- how they pay ---------- */

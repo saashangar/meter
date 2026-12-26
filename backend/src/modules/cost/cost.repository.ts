@@ -3,8 +3,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, gte, lt, sql } from 'drizzle-orm';
-import { monthMargins, monthRange, type MarginPerson } from 'meter-core';
+import { and, asc, desc, eq, gte, lt, ne, sql } from 'drizzle-orm';
+import {
+  monthMargins,
+  monthRange,
+  type MarginPerson,
+  TEST_EVENT_PREFIX,
+  TEST_ITEM,
+} from 'meter-core';
 import { DrizzleService } from '../drizzle/drizzle.service';
 import {
   agents,
@@ -73,6 +79,7 @@ export class CostRepository {
     return this.db.conn
       .selectDistinct({ item: costLines.item })
       .from(costLines)
+      .where(ne(costLines.item, TEST_ITEM))
       .orderBy(asc(costLines.item));
   }
 
@@ -82,6 +89,8 @@ export class CostRepository {
       eq(customers.agentId, agentId),
       gte(usageEvents.timestamp, new Date(now.getTime() - MIX_DAYS * DAY_MS)),
       lt(usageEvents.timestamp, now),
+      // a test event is not use: it must not count as a customer served
+      sql`not starts_with(${usageEvents.eventId}, ${TEST_EVENT_PREFIX})`,
     );
     // setup work makes the agent ready: its events serve nobody
     const serving = sql`exists (select 1 from ${costLines} where ${costLines.usageEventId} = ${usageEvents.id} and ${costLines.kind} = 'running')`;

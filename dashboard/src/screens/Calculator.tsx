@@ -101,7 +101,9 @@ export function Calculator({ signedIn }: { signedIn: boolean }) {
           </ul>
           <p className="stamp">Example provider prices. <TextLink to="prices">Swap in your own</TextLink> once you're connected.</p>
         </div>
-        <button className="btn dark big go" onClick={() => go(signedIn ? 'center' : 'signin')}>See it running</button>
+        {signedIn
+          ? <button className="btn dark big go" onClick={() => go('center')}>See it running</button>
+          : <a className="btn dark big go" href="/demo/">See it running</a>}
       </div>
     </main>
   );

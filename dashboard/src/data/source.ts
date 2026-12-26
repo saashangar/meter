@@ -60,6 +60,8 @@ export interface MeterSource {
   changePlan(customerId: string, planId: string): Promise<PlanChangeView>;
   cancelPlanChange(customerId: string): Promise<PlanChangeView>;
   timeline(customerId: string, month: string): Promise<TimelineView>;
+  /** Sends one test event as this customer, with the key just made for them */
+  sendTestEvent(customerId: string, apiKey: string): Promise<void>;
   prices(): Promise<PriceView[]>;
   /** A new dated price; earlier ones stay */
   addPrice(dto: CreatePriceDto): Promise<PriceView>;

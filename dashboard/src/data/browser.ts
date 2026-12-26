@@ -33,6 +33,8 @@ import {
   OWN_TIER,
   planFigures,
   type Pay,
+  testEvent,
+  TEST_ITEM,
 } from 'meter-core';
 import type {
   BillCheckView,
@@ -91,6 +93,7 @@ interface Saved {
   added: { id: string; name: string; agentId: string; pay: Pay; at: string }[];
   // prices added here, and when: what was already counted keeps its price
   addedPrices: (PriceView & { addedAt: string })[];
+  testEvents: { id: string; customerId: string; at: string }[];
 }
 
 interface Plan {
@@ -143,6 +146,7 @@ const fresh = (now = new Date()): Saved => ({
   watches: {},
   added: [],
   addedPrices: [],
+  testEvents: [],
 });
 
 function read(storage: Storage | null): Saved {
@@ -221,6 +225,11 @@ function build(saved: Saved): World {
     });
     return { event, lines, cost: rollup(lines) };
   });
+  // a test event costs nothing, so no price is looked up
+  for (const t of saved.testEvents) {
+    const lines: CostLineView[] = [{ item: TEST_ITEM, kind: 'running', units: null, amount: 0, unitPrice: null, priceId: null, priceEffectiveFrom: null }];
+    events.push({ event: { ...testEvent(t.id), customer: t.customerId, outcome: 'none', timestamp: t.at, duration_ms: null } as unknown as DemoEvent, lines, cost: rollup(lines) });
+  }
   return { saved, plans, customers, prices: [...prices, ...addedPrices.map(({ addedAt: _, ...p }) => p)], events };
 }
 
@@ -656,6 +665,10 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
           .map(pullView),
       };
     },
+    async sendTestEvent(customerId) {
+      customerOf(customerId);
+      change((s) => s.testEvents.push({ id: Date.now().toString(36), customerId, at: new Date().toISOString() }));
+    },
     prices: async () =>
       world.prices
         .map(({ effectiveFromDate: _, ...p }) => p)
@@ -669,7 +682,7 @@ export function browserSource(storage: Storage | null = safeStorage()): MeterSou
       change((s) => s.addedPrices.push({ ...row, addedAt: new Date().toISOString() }));
       return row;
     },
-    costItems: async () => [...new Set(world.events.flatMap((e) => e.lines.map((l) => l.item)))].sort(),
+    costItems: async () => [...new Set(world.events.flatMap((e) => e.lines.map((l) => l.item)))].filter((i) => i !== TEST_ITEM).sort(),
     costMix: async () => null,
     async billCheck(month) {
       const meter = fromMicros(inMonth(month).reduce((s, e) => s + toMicros(e.cost.total), 0n));

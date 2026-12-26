@@ -1,3 +1,4 @@
+import { isTestEvent } from 'meter-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentMarginView, CapView, FeedItemView, ForecastView, ForecastsView, MarginsView, NeedView, NeedsView } from '../api/generated/models';
 import { useSource } from '../data/context';
@@ -431,7 +432,8 @@ function Receipt({ feed }: { feed: FeedItemView[] }) {
               {feed.map((e) => (
                 <li key={e.id} className={fresh.includes(e.id) ? 'new' : ''}>
                   <span className="ic"><Icon name={kindIcon(e.agentKind)} /></span>
-                  <span>{e.agentName} {didWhat(e.agentKind, e.outcome)} for {e.customerName}</span>
+                  {/* only the demo's feed carries the event id; the API's does not */}
+                  <span>{isTestEvent(e.id) ? `Test event for ${e.customerName}` : <>{e.agentName} {didWhat(e.agentKind, e.outcome)} for {e.customerName}</>}</span>
                   <b className="cost">{money(-e.cost)}</b>
                 </li>
               ))}

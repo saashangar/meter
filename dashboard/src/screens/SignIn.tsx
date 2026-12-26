@@ -43,7 +43,7 @@ export function SignIn() {
           {error && <p className="err" role="alert">{error}</p>}
           <div className="acts"><button className="btn dark big" disabled={busy}><Icon name="lock" />Sign in</button></div>
         </form>
-        <div className="alt"><button className="btn quiet" onClick={() => go('calc')}>Try the calculator first</button></div>
+        <div className="alt"><button className="btn quiet" onClick={() => go('calc')}>Try the calculator first</button><a className="btn quiet" href="/demo/">See the demo</a></div>
       </div>
     </main>
   );

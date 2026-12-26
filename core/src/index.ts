@@ -2,6 +2,7 @@ export * from './money';
 export * from './plan';
 export * from './cost';
 export * from './cost-mix';
+export * from './connect';
 export * from './cap';
 export * from './period';
 export * from './estimate';

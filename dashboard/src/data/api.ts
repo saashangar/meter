@@ -30,6 +30,8 @@ import {
   buyerAdminLinkRevoke,
   buyerAdminPreview,
 } from '../api/generated/buyer/buyer';
+import { usageRecord } from '../api/generated/usage/usage';
+import { testEvent } from 'meter-core';
 import { costAddPrice, costItems, costMargins, costMix, costPrices } from '../api/generated/cost/cost';
 import { forecastForecasts, forecastRemoveWatch, forecastSetWatch } from '../api/generated/forecast/forecast';
 import type { MeterSource } from './source';
@@ -57,6 +59,9 @@ export function apiSource(adminKey: () => string | null): MeterSource {
       (await consoleCancelPlanChange(customerId, as())).data,
     timeline: async (customerId, month) =>
       (await consoleTimeline(customerId, { month }, as())).data,
+    sendTestEvent: async (_customerId, apiKey) => {
+      await usageRecord(testEvent(Date.now().toString(36)), { headers: { 'x-api-key': apiKey } });
+    },
     prices: async () => (await costPrices(as())).data,
     addPrice: async (dto) => (await costAddPrice(dto, as())).data,
     costItems: async () => (await costItems(as())).data.map((i) => i.item),
